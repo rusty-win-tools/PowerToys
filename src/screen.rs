@@ -129,9 +129,9 @@ impl Screen {
 
     fn ruler(&mut self, ui: &mut Ui, shell: &mut Shell) {
         let t = shell.t;
-        ui.columns(2, |cols| {
+        pulse_ui::card_row(ui, t, 2, |cols| {
             for (i, col) in cols.iter_mut().enumerate() {
-                pulse_ui::panel(col, t, |ui| {
+                col.scope(|ui| {
                     ui.horizontal(|ui| {
                         pulse_ui::badge(ui, t, ["A", "B"][i]);
                         if let Some((x, y)) = self.marks[i] {

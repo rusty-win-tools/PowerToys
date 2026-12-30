@@ -1,0 +1,29 @@
+[package]
+name = "power_peek"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata.origin]
+project = "rusty-win-tools/Peek"
+revision = "ad647b64d5cf67140081a13af254f5801d16575e"
+
+[dependencies]
+pulse_ui = { path = "../../ui" }
+anyhow = "1"
+rfd = "0.15"
+chrono = "0.4"
+serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["bmp", "dds", "gif", "ico", "jpeg", "png", "pnm", "qoi", "tga", "tiff", "webp", "hdr"] }
+resvg = { version = "0.45", default-features = false, features = ["text", "system-fonts"] }
+zip = { version = "4", default-features = false, features = ["deflate"] }
+quick-xml = "0.38"
+csv = "1.3"
+url = "2"
+windows-core = "0.61"
+windows = { version = "0.61", features = [
+    "Data_Pdf", "Storage_Streams", "Storage_FileProperties", "Win32_Media_MediaFoundation",
+    "Foundation", "Win32_System_WinRT", "Win32_System_Com", "Win32_UI_Shell",
+    "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging", "Win32_System_Variant",
+    "Win32_System_Ole", "Win32_System_Com_StructuredStorage", "Win32_Graphics_Gdi",
+] }

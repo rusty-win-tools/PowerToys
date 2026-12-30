@@ -1,0 +1,50 @@
+[package]
+name = "power_devtools"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata.origin]
+project = "rusty-win-tools/DevTools"
+revision = "6d2efceadc0f456f19846129d33d49bc97232e4f"
+
+[dependencies]
+pulse_ui = { path = "../../ui" }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
+rfd = "0.15"
+ammonia = "4"
+base64 = "0.22"
+chrono = "0.4"
+chrono-tz = "0.10"
+crc32fast = "1"
+csscolorparser = "0.7"
+csv = "1"
+data-encoding = "2"
+deunicode = "1"
+emojis = "0.7"
+heck = "0.5"
+html-escape = "0.2"
+http = "1"
+lipsum = "0.9"
+mime_guess = "2"
+percent-encoding = "2"
+png = "0.18"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+qrcode = { version = "0.14", default-features = false }
+rand = "0.9"
+regex = "1"
+roxmltree = "0.21"
+semver = "1"
+serde_yaml_ng = "0.10"
+sha2 = "0.10"
+similar = "2"
+sqlformat = "0.3"
+textwrap = "0.16"
+toml = "0.9"
+ulid = "1"
+unicode-normalization = "0.1"
+unicode-segmentation = "1"
+unicode_names2 = "1"
+url = "2"
+uuid = { version = "1", features = ["v4", "v7"] }

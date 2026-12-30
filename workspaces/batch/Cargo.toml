@@ -1,0 +1,21 @@
+[package]
+name = "power_batch"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata.origin]
+project = "rusty-win-tools/Batch"
+revision = "a4dd83b8e82ba742cd260f06cd87dcdd96f0c845"
+
+[dependencies]
+anyhow = "1"
+image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "webp"] }
+pulse_ui = { path = "../../ui" }
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+tempfile = "3"
+time = "0.3"
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }

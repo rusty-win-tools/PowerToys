@@ -1,0 +1,18 @@
+[package]
+name = "power_gesture"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata.origin]
+project = "rusty-win-tools/Gesture"
+revision = "02a1d343dcb5f2a749214cb876bf94c41642cee0"
+
+[dependencies]
+pulse_ui = { path = "../../ui" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_Threading",
+    "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging",
+] }

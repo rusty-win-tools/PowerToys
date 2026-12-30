@@ -117,8 +117,8 @@ impl Mixer {
 
     pub fn show(&mut self, ui: &mut Ui, shell: &mut Shell) {
         let t = shell.t;
-        ui.columns(2, |cols| {
-            pulse_ui::panel(&mut cols[0], t, |ui| {
+        pulse_ui::card_row(ui, t, 2, |cols| {
+            cols[0].scope(|ui| {
                 ui.horizontal(|ui| {
                     ui.label(pulse_ui::section("Ink"));
                     if ui.color_edit_button_srgb(&mut self.ink).changed() {
@@ -167,7 +167,7 @@ impl Mixer {
                     self.field = hex(self.ink);
                 }
             });
-            pulse_ui::panel(&mut cols[1], t, |ui| {
+            cols[1].scope(|ui| {
                 ui.label(pulse_ui::section("Contrast check"));
                 ui.horizontal(|ui| {
                     ui.color_edit_button_srgb(&mut self.paper);

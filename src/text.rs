@@ -210,35 +210,46 @@ impl Bench {
             self.preview = self.recipe.apply(&self.input);
         }
         let height = (ui.ctx().content_rect().height() - 370.).max(132.);
-        ui.columns(2, |cols| {
-            pulse_ui::panel(&mut cols[0], t, |ui| {
+        pulse_ui::card_row(ui, t, 2, |cols| {
+            cols[0].scope(|ui| {
                 ui.label(pulse_ui::section("Source"));
                 // Reject whole oversized pastes before TextEdit can replace the selection.
                 ui.input_mut(|i| {
                     i.events.retain(|event| {
-                        let too_long = matches!(event, Event::Paste(s) | Event::Text(s) if s.len() > LIMIT);
+                        let too_long =
+                            matches!(event, Event::Paste(s) | Event::Text(s) if s.len() > LIMIT);
                         if too_long {
                             shell.notice("Paste refused. Use at most 32 KiB of plain text.");
                         }
                         !too_long
                     });
                 });
-                ScrollArea::vertical().id_salt("source-scroll").max_height(height).auto_shrink([false, false])
+                ScrollArea::vertical()
+                    .id_salt("source-scroll")
+                    .max_height(height)
+                    .auto_shrink([false, false])
                     .show(ui, |ui| {
                         let mut draft = self.input.clone();
-                        let edit = ui.add(TextEdit::multiline(&mut draft).id(id)
-                            .desired_width(f32::INFINITY).min_size(vec2(0., height))
-                            .font(TextStyle::Monospace).hint_text("Type or paste here   ·   Ctrl+V"));
+                        let edit = ui.add(
+                            TextEdit::multiline(&mut draft)
+                                .id(id)
+                                .desired_width(f32::INFINITY)
+                                .min_size(vec2(0., height))
+                                .font(TextStyle::Monospace)
+                                .hint_text("Type or paste here   ·   Ctrl+V"),
+                        );
                         if focus {
                             edit.request_focus();
                         }
-                        if edit.changed() && let Err(e) = self.replace(draft) {
+                        if edit.changed()
+                            && let Err(e) = self.replace(draft)
+                        {
                             shell.notice(e);
                         }
                     });
                 ui.label(pulse_ui::small(t, stats(&self.input)));
             });
-            pulse_ui::panel(&mut cols[1], t, |ui| {
+            cols[1].scope(|ui| {
                 ui.label(pulse_ui::section("Live result"));
                 ScrollArea::vertical().id_salt("result-scroll").max_height(height).auto_shrink([false, false])
                     .show(ui, |ui| {

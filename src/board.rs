@@ -51,6 +51,24 @@ impl Board {
         self.session.release_all()
     }
 
+    pub fn toggle_foreground(&mut self, handle: isize) -> Result<&'static str, String> {
+        let id = Windows
+            .identity(handle)
+            .ok_or("Choose another desktop window first.")?;
+        let active = self.session.pins.contains(&id);
+        if active {
+            self.session.release(id)?;
+        } else {
+            self.session.pin(id)?;
+        }
+        self.selection = Some(id);
+        self.refresh_at = Some(Instant::now() + Duration::from_millis(250));
+        Ok(if active {
+            "Pin released."
+        } else {
+            "Window pinned until released or Power Toys closes."
+        })
+    }
     fn refresh(&mut self) {
         if self.busy {
             return;
@@ -107,6 +125,23 @@ impl Board {
         self.refresh_at = Some(Instant::now() + Duration::from_millis(250));
     }
 
+    pub fn zones(&mut self, ui: &mut Ui, shell: &mut Shell, editor: &mut crate::zones::Editor) {
+        self.receive(ui.ctx());
+        if self.busy {
+            ui.spinner();
+        } else if ui.button("Refresh windows and displays   F5").clicked()
+            || ui.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F5))
+        {
+            self.refresh();
+        }
+        if let Some(error) = &self.problem {
+            ui.colored_label(shell.t.warning, error);
+        }
+        ui.add_enabled_ui(!self.busy, |ui| {
+            editor.show(ui, shell, &self.session, &self.displays, &self.windows);
+        });
+    }
+
     pub fn show(&mut self, ui: &mut Ui, shell: &mut Shell) {
         let t = shell.t;
         self.receive(ui.ctx());
@@ -137,9 +172,9 @@ impl Board {
             ));
         }
         let height = (ui.ctx().content_rect().height() - 310.).clamp(210., 640.);
-        ui.columns(2, |cols| {
-            pulse_ui::panel(&mut cols[0], t, |ui| self.list(ui, t, height));
-            pulse_ui::panel(&mut cols[1], t, |ui| {
+        pulse_ui::card_row(ui, t, 2, |cols| {
+            cols[0].scope(|ui| self.list(ui, t, height));
+            cols[1].scope(|ui| {
                 ui.spacing_mut().item_spacing.y = 7.;
                 let chosen = self
                     .windows

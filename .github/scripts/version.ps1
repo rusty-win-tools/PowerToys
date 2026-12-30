@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$package = (cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages[0]
+$package = (cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages |
+    Where-Object { $_.metadata.rusty.app -eq 'PowerToys' }
 $app = $package.metadata.rusty.app
 $version = [version]$package.version
 $tags = @(git tag --merged HEAD --sort=-version:refname --list 'v*' |

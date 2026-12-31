@@ -84,6 +84,23 @@ Dashboard settings, named layouts and tool sets are in `%LOCALAPPDATA%\Rusty\Pow
 
 No account, separate service or download is needed for these tools. Screen tools can see captured content. Smart paste capture is opt-in and remembers its last setting; use its Privacy page to pause or clear history. Windows clipboard sync and apps you launch are independent. Some windows, hotkeys, OCR languages and display features may be unavailable because of Windows permissions, language packages or another app. Workspace actions such as wallpaper changes and renaming files can outlast the session.
 
+## WinUI 3 preview
+
+The optional WinUI 3 interface uses a local Rust engine. It stores its own settings
+and Worksets under `%LOCALAPPDATA%\Rusty\PowerToys.WinUI`. The release downloads
+still use the original interface; some features and shortcuts differ.
+
+From the repository root, with the .NET 10 SDK, Windows App Runtime 2, stable Rust
+for MSVC, Visual C++ tools and the Windows SDK:
+
+```powershell
+dotnet build .\winui\RustyPowerToys.csproj -c Release -r win-x64
+cargo test --locked --release --manifest-path .\winui\engine\Cargo.toml
+```
+
+Open `RustyPowerToys.exe` in the build output. Keep `rusty-powertoys-engine.exe` and
+the other output files beside it. Press **Ctrl+Alt+J** for Worksets and help.
+
 ## Build
 
 Use current stable Rust (MSVC, edition 2024), Visual Studio C++ Build Tools and the Windows SDK with `rc.exe` available. Install the corresponding Rust target and MSVC tools for the chosen architecture. From PowerShell in this directory:

@@ -5,6 +5,11 @@ use image::{
     DynamicImage, ImageDecoder, ImageFormat, ImageReader, Limits, Rgba, RgbaImage, imageops,
 };
 use rusty_powertoys_engine::{extract, mixer, ocr, region, source};
+use rusty_vision::{
+    document::{self, Annotation, Document},
+    egui::pos2,
+    pixels::{Mark, Shape},
+};
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, VecDeque},
@@ -14,6 +19,9 @@ use std::{
 use windows_sys::Win32::{
     System::SystemInformation::GetTickCount64, UI::WindowsAndMessaging::GetForegroundWindow,
 };
+
+#[path = "picture_copies.rs"]
+pub(super) mod copies;
 
 pub const FILE_LIMIT: usize = 64 * 1024 * 1024;
 const HISTORY_LIMIT: usize = 128 * 1024 * 1024;
@@ -181,34 +189,28 @@ fn inspect(image: &RgbaImage, request: &Value) -> Result<Value> {
     )
 }
 
-fn draw_line(image: &mut RgbaImage, a: Point, b: Point, color: Rgba<u8>, width: u32) {
-    let steps = a[0].abs_diff(b[0]).max(a[1].abs_diff(b[1])).max(1);
-    for i in 0..=steps {
-        let loc = |axis: usize| (a[axis] * (steps - i) + b[axis] * i + steps / 2) / steps;
-        let (x, y) = (loc(0), loc(1));
-        for r in y.saturating_sub(width / 2)..=(y + width / 2).min(image.height() - 1) {
-            for c in x.saturating_sub(width / 2)..=(x + width / 2).min(image.width() - 1) {
-                image.put_pixel(c, r, color);
-            }
-        }
-    }
+fn jpeg(image: &RgbaImage) -> Result<Vec<u8>> {
+    let rgb = image::RgbImage::from_fn(image.width(), image.height(), |x, y| {
+        let [r, g, b, a] = image[(x, y)].0;
+        image::Rgb(
+            [r, g, b].map(|c| 255 - (((255 - u16::from(c)) * u16::from(a) + 127) / 255) as u8),
+        )
+    });
+    let mut data = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut data, 94).encode_image(&rgb)?;
+    Ok(data)
 }
 
 fn edit(image: &RgbaImage, request: &Value) -> Result<RgbaImage> {
     let mode = field(request, "mode")?;
     match mode {
+        "Rotate left" => return Ok(imageops::rotate270(image)),
         "Rotate right" => return Ok(imageops::rotate90(image)),
         "Flip horizontal" => return Ok(imageops::flip_horizontal(image)),
         "Resize" => {
             let [w, h]: Point = serde_json::from_value(request["size"].clone())?;
             source::check_size(w, h)?;
-            source::check_size(image.width(), h)?;
-            return Ok(imageops::resize(
-                image,
-                w,
-                h,
-                imageops::FilterType::Lanczos3,
-            ));
+            return Ok(document::resize(image, w, h));
         }
         _ => {}
     }
@@ -221,24 +223,79 @@ fn edit(image: &RgbaImage, request: &Value) -> Result<RgbaImage> {
             imageops::crop_imm(image, left, top, right - left + 1, bottom - top + 1).to_image(),
         );
     }
+    if mode == "Cover" && left == 0 && top == 0 && (right + 1, bottom + 1) == image.dimensions() {
+        confirmed(request)?;
+    }
+    let rgb: [u8; 3] = serde_json::from_value(request["color"].clone())?;
+    let center = |[x, y]: Point| pos2(x as f32 + 0.5, y as f32 + 0.5);
+    if mode == "Text" {
+        let text = field(request, "text")?;
+        ensure!(
+            !text.trim().is_empty()
+                && text.chars().count() <= 180
+                && !text.contains(char::is_control),
+            "Enter one line of up to 180 characters."
+        );
+        let height = request["textHeight"]
+            .as_u64()
+            .filter(|h| (8..=200).contains(h))
+            .context("Choose a text height of 8-200 pixels.")?;
+        let mut doc = Document::new(image.clone(), String::new(), false);
+        doc.paint(&Annotation::Label {
+            at: pos2(a[0] as f32, a[1] as f32),
+            height: height as f32,
+            rgb,
+            text: text.to_owned(),
+        })
+        .context("Place the label inside the image.")?;
+        return Ok(doc.image);
+    }
     let mut result = image.clone();
-    let [r, g, b_]: [u8; 3] = serde_json::from_value(request["color"].clone())?;
-    let color = Rgba([r, g, b_, 255]);
-    let weight = request["weight"]
-        .as_u64()
-        .filter(|w| (1..=15).contains(w))
-        .context("Use a line weight of 1–15.")? as u32;
     match mode {
-        "Line" => draw_line(&mut result, a, b, color, weight),
-        "Box" => {
-            for y in [top, bottom] {
-                draw_line(&mut result, [left, y], [right, y], color, weight);
+        "Pen" | "Arrow" | "Line" | "Box" => {
+            let weight = request["weight"]
+                .as_u64()
+                .filter(|w| (1..=100).contains(w))
+                .context("Use a line weight of 1-100 pixels.")?;
+            let shape = match mode {
+                "Arrow" => {
+                    ensure!(a != b, "Drag from the tail to the tip of the arrow.");
+                    Shape::Arrow
+                }
+                "Box" => Shape::Box,
+                _ => Shape::Pen,
+            };
+            let mut mark = Mark::new(shape, weight as f32, rgb, center(a));
+            if mode == "Pen" {
+                let points = request["points"]
+                    .as_array()
+                    .filter(|p| (1..=65_536).contains(&p.len()))
+                    .context("Draw a stroke on the image first.")?;
+                let mut last = a;
+                let mut distance = 0.;
+                for (index, sample) in points.iter().enumerate() {
+                    let p: Point = serde_json::from_value(sample.clone())?;
+                    ensure!(
+                        p[0] < image.width() && p[1] < image.height() && (index > 0 || p == a),
+                        "Redraw the stroke inside the picture."
+                    );
+                    distance += center(last).distance(center(p));
+                    ensure!(
+                        distance <= 250_000.,
+                        "Release the pen and begin a new stroke."
+                    );
+                    mark.extend(center(p));
+                    last = p;
+                }
+                ensure!(last == b, "The stroke changed. Draw it again.");
+            } else {
+                mark.extend(center(b));
             }
-            for x in [left, right] {
-                draw_line(&mut result, [x, top], [x, bottom], color, weight);
-            }
+            mark.render(&mut result, pos2(0., 0.));
         }
         "Cover" | "Highlight" => {
+            let [r, g, blue] = rgb;
+            let color = Rgba([r, g, blue, 255]);
             for y in top..=bottom {
                 for x in left..=right {
                     let fill = if mode == "Cover" {
@@ -347,11 +404,15 @@ impl Picture {
 pub struct Images {
     work: HashMap<String, Picture>,
     revision: u64,
+    copies: copies::Queue,
 }
 
 impl Images {
     pub fn handle(&mut self, op: &str, request: &Value) -> Result<Value> {
         let tool = field(request, "tool")?;
+        if tool == "images" {
+            return self.copies.handle(op, request);
+        }
         ensure!(
             matches!(tool, "canvas" | "lens" | "spec" | "peek"),
             "Choose a picture tool."
@@ -401,6 +462,13 @@ impl Images {
             }
             "image.export" => {
                 confirmed(request)?;
+                if request["format"] == "JPEG" && tool == "canvas" {
+                    return files::write_new(request, &jpeg(&picture.image)?, &["jpg", "jpeg"]);
+                }
+                ensure!(
+                    request["format"].is_null() || request["format"] == "PNG",
+                    "Choose an available export format."
+                );
                 files::write_new(request, &png(&picture.image)?, &["png"])
             }
             _ => bail!("Choose an available image action."),
@@ -411,6 +479,100 @@ impl Images {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn strokes_arrows_and_labels_follow_source_coordinates_and_undo() -> Result<()> {
+        let original = RgbaImage::new(96, 48);
+        let mut picture = Picture {
+            image: original.clone(),
+            ..Default::default()
+        };
+        let mut pen = json!({"mode":"Pen","a":[0,0],"b":[50,30],"weight":3,
+            "color":[220,14,44],"points":[[0,0],[0,30],[50,30]]});
+        picture.change("image.edit", &pen)?;
+        assert_eq!(picture.image[(0, 15)].0, [220, 14, 44, 255]);
+        assert_eq!(picture.image[(50, 30)].0, [220, 14, 44, 255]);
+        assert_eq!(picture.image[(25, 15)][3], 0);
+        pen["points"][1] = json!([96, 0]);
+        assert!(picture.change("image.edit", &pen).is_err());
+        picture.change(
+            "image.edit",
+            &json!({"mode":"Arrow","a":[15,20],"b":[80,20],
+            "weight":3,"color":[30,60,250]}),
+        )?;
+        assert_eq!(picture.image[(80, 20)][2], 250);
+        assert!(picture.image[(68, 13)][3] > 0 && picture.image[(68, 27)][3] > 0);
+        let before_label = picture.image.clone();
+        let mut label = json!({"mode":"Text","text":"Review","a":[4,2],"b":[12,7],
+            "color":[0,255,0],"textHeight":16});
+        picture.change("image.edit", &label)?;
+        assert!(picture.image.pixels().any(|p| p[1] == 255 && p[3] > 0));
+        label["text"] = json!("two\nlines");
+        assert!(picture.change("image.edit", &label).is_err());
+        picture.change("image.undo", &Value::Null)?;
+        assert_eq!(picture.image, before_label);
+        for _ in 0..2 {
+            picture.change("image.undo", &Value::Null)?;
+        }
+        assert_eq!(picture.image, original);
+        Ok(())
+    }
+
+    #[test]
+    fn resize_and_rotation_preserve_alpha_and_cover_requires_review() -> Result<()> {
+        let original = RgbaImage::from_fn(2, 1, |x, _| {
+            if x == 0 {
+                Rgba([255, 0, 0, 255])
+            } else {
+                Rgba([0, 255, 0, 0])
+            }
+        });
+        let rotated = edit(&original, &json!({"mode":"Rotate left"}))?;
+        assert_eq!(rotated.dimensions(), (1, 2));
+        assert_eq!(rotated[(0, 1)], original[(0, 0)]);
+        let resized = edit(&original, &json!({"mode":"Resize","size":[3,1]}))?;
+        assert_eq!(resized[(1, 0)][0], 255);
+        assert_eq!(resized[(1, 0)][1], 0);
+        assert!(resized[(1, 0)][3].abs_diff(128) <= 1);
+        let mut cover = json!({"mode":"Cover","a":[1,0],"b":[0,0],"color":[1,2,3]});
+        assert!(edit(&original, &cover).is_err());
+        cover["confirmed"] = json!(true);
+        assert!(
+            edit(&original, &cover)?
+                .pixels()
+                .all(|p| p.0 == [1, 2, 3, 255])
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn jpeg_export_flattens_on_white_without_replacing_any_file() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("transparent.png");
+        let pixels = RgbaImage::from_pixel(16, 8, Rgba([50, 0, 207, 0]));
+        pixels.save(&path)?;
+        let mut engine = Images::default();
+        let loaded = engine.handle(
+            "image.read",
+            &json!({"tool":"canvas","requested":true,"paths":[path]}),
+        )?;
+        let mut export = json!({"tool":"canvas","revision":loaded["revision"],"format":"JPEG",
+            "folder":dir.path(),"filename":"result.jpg"});
+        assert!(engine.handle("image.export", &export).is_err());
+        export["confirmed"] = json!(true);
+        let saved = engine.handle("image.export", &export)?;
+        let copy = std::fs::read(saved.as_str().unwrap())?;
+        assert_eq!(image::guess_format(&copy)?, ImageFormat::Jpeg);
+        assert!(
+            image::load_from_memory(&copy)?
+                .into_rgb8()
+                .iter()
+                .all(|v| *v >= 253)
+        );
+        assert!(engine.handle("image.export", &export).is_err());
+        assert_eq!(image::open(path)?.into_rgba8(), pixels);
+        Ok(())
+    }
+
     #[test]
     fn image_versions_crop_cover_and_undo_use_real_pixels() -> Result<()> {
         let original = RgbaImage::from_pixel(4, 3, Rgba([123, 124, 125, 128]));

@@ -104,7 +104,10 @@ public sealed partial class MainWindow
             steps.Add(new(selected, selected == "Convert" ? Picked(type) : first.Text, second.Text));
             Refresh();
         });
-        var picker = InputPicker(key, copies ? "Select up to 128 PNG, JPEG, WebP or BMP files." : "Select up to 128 local files.", InvalidateReview);
+        Action? resetCopies = null;
+        var picker = InputPicker(key, copies
+            ? "Select up to 128 still PNG, JPEG, WebP, BMP, GIF or TIFF files."
+            : "Select up to 128 local files.", () => { InvalidateReview(); resetCopies?.Invoke(); });
         async Task Preview()
         {
             var paths = Selection(key).Paths;
@@ -184,8 +187,9 @@ public sealed partial class MainWindow
             }
             if (journal.Children.Count == 0) journal.Children.Add(Body("No recorded batches to undo."));
         }
-        return Scroll(picker, Card(Stack(Columns(kind, first, second), type, help, Bar(add, LocalButton("Remove all rules", () => { steps.Clear(); Refresh(); })), chain)),
+        var rules = Stack(Card(Stack(Columns(kind, first, second), type, help, Bar(add, LocalButton("Remove all rules", () => { steps.Clear(); Refresh(); })), chain)),
             Card(Stack(summary, Bar(ActionButton("Preview changes", () => WhileBusyAsync(Preview), true), commit))), rows,
             ActionButton("Load batch and image history", History), journal);
+        return copies ? ImageCopies(picker, rules, InvalidateReview, out resetCopies) : Scroll(picker, rules);
     }
 }

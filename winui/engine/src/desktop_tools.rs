@@ -1,21 +1,14 @@
 use super::{
-    Snapshot, checked_name, confirmed, coordinates, desktop_coordinates, field, files, requested,
-    workflow,
+    Snapshot, checked_name, confirmed, coordinates, desktop_coordinates, field, requested, workflow,
 };
 use anyhow::{Context, Result, bail, ensure};
 use rusty_powertoys_engine::{
     desktop::{Bounds, Desktop, Display, Session, State, Window, WindowId},
-    local,
     native::{self, Windows},
-    win,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{
-    collections::HashSet,
-    path::{Path, PathBuf},
-    process::{Command, Stdio},
-};
+use std::collections::HashSet;
 use windows_sys::Win32::{
     Foundation::FILETIME,
     Graphics::Gdi::{GetMonitorInfoW, MONITORINFO},
@@ -339,80 +332,9 @@ fn target(display: &Display, request: &Value) -> Result<[i32; 2]> {
     Ok([work.x + x, work.y + y])
 }
 
-fn app_file(path: &Path) -> Result<win::Stamp> {
-    ensure!(
-        path.extension()
-            .is_some_and(|ext| ext.eq_ignore_ascii_case("exe")),
-        "Choose an executable (.exe) only."
-    );
-    let stamp = win::stamp(&files::check(path, false)?)?;
-    ensure!(stamp.size > 0, "The selected application is empty.");
-    Ok(stamp)
-}
-
-#[derive(Deserialize, Serialize)]
-struct Bookmark {
-    path: PathBuf,
-    stamp: win::Stamp,
-}
-
-fn apps(op: &str, request: &Value) -> Result<Value> {
-    requested(request)?;
-    let items = workflow::named::<Bookmark>("quick-apps.json", true, |items| match op {
-        "desk.apps" | "desk.launch" => Ok(false),
-        "desk.register" => {
-            confirmed(request)?;
-            let path = files::paths(request, 1, false)?.remove(0);
-            workflow::add_unique(
-                items,
-                checked_name(request)?,
-                Bookmark {
-                    stamp: app_file(&path)?,
-                    path,
-                },
-            )
-        }
-        "desk.removeApp" => workflow::remove(items, request),
-        _ => bail!("Unknown app action."),
-    })?;
-    if op == "desk.launch" {
-        confirmed(request)?;
-        let bookmark = items
-            .get(&checked_name(request)?)
-            .context("Refresh the saved apps list.")?;
-        let path = &bookmark.path;
-        ensure!(
-            request["path"] == json!(path),
-            "The program changed. Refresh and review again."
-        );
-        let _parents = local::parents(path)?;
-        let file = win::open(path, false)?;
-        ensure!(
-            path.extension()
-                .is_some_and(|s| s.eq_ignore_ascii_case("exe"))
-                && win::stamp(&file)? == bookmark.stamp,
-            "The program changed. Review it and add it again."
-        );
-        Command::new(path)
-            .current_dir(path.parent().context("Missing program folder.")?)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()?;
-        return Ok(json!(true));
-    }
-    Ok(json!(
-        items
-            .iter()
-            .map(|(name, item)| json!({"name":name,"path":item.path}))
-            .collect::<Vec<_>>()
-    ))
-}
-
 #[derive(Default)]
 pub struct DesktopTools {
     zones: Snapshot,
-    switch: Snapshot,
     crops: Snapshot,
     map: Snapshot,
     jump: Snapshot,
@@ -424,7 +346,6 @@ impl DesktopTools {
     fn snapshot(&mut self, key: &str) -> Result<&mut Snapshot> {
         match key {
             "zones" => Ok(&mut self.zones),
-            "orbit" => Ok(&mut self.switch),
             "mosaic" => Ok(&mut self.crops),
             "jump" => Ok(&mut self.jump),
             "displays" => Ok(&mut self.map),
@@ -440,7 +361,7 @@ impl DesktopTools {
         let displays = Windows.displays().map_err(anyhow::Error::msg)?;
         let mapped = map(&displays)?;
         let mut windows = vec![];
-        if matches!(key, "orbit" | "mosaic" | "zones") {
+        if matches!(key, "mosaic" | "zones") {
             let host: u32 = serde_json::from_value(request["host"].clone())?;
             ensure!(host != 0, "Missing host process.");
             windows = native::windows().map_err(anyhow::Error::msg)?;
@@ -584,22 +505,17 @@ impl DesktopTools {
             "desk.source" => {
                 confirmed(request)?;
                 let key = field(request, "tool")?;
-                ensure!(
-                    matches!(key, "orbit" | "mosaic"),
-                    "Choose a switch or live crop action."
-                );
+                ensure!(key == "mosaic", "Choose a live crop source.");
                 let w = self.snapshot(key)?.window(request)?;
                 let current = Windows
                     .inspect(w.id)
                     .context("Window unavailable. Refresh the list.")?;
                 ensure!(
-                    w.title == current.title
-                        && (key != "mosaic" || current.state != State::Minimized),
+                    w.title == current.title && current.state != State::Minimized,
                     "The window changed. Refresh and review it again."
                 );
                 Ok(json!({"hwnd":w.id.handle,"pid":w.id.process,"title":w.title}))
             }
-            "desk.apps" | "desk.launch" | "desk.register" | "desk.removeApp" => apps(op, request),
             _ => bail!("Unknown desktop action."),
         }
     }

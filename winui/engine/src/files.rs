@@ -161,7 +161,10 @@ fn tray(request: &Value) -> Result<Value> {
                     .as_u64()
                     .is_some_and(|len| len <= images::FILE_LIMIT as u64)
         });
-        if image {
+        let convertible = inputs.iter().zip(&rows).all(|(path, row)| {
+            images::copies::supported(path, row["bytes"].as_u64().unwrap_or_default())
+        });
+        if convertible {
             choices.push("images");
         }
         if inputs.len() == 1 {
@@ -186,6 +189,7 @@ fn tray(request: &Value) -> Result<Value> {
             }
             if size <= 512 * 1024
                 && !image
+                && !convertible
                 && !matches!(
                     ext.as_str(),
                     "ico"
@@ -225,7 +229,12 @@ fn tray(request: &Value) -> Result<Value> {
             "templates" | "hosts" | "registry" | "profiles" => {
                 text_file(&inputs[0], 512 * 1024)?;
             }
-            "lens" | "canvas" | "spec" | "images" | "scenes" => {
+            "images" => {
+                for path in &inputs {
+                    images::copies::check_file(path)?;
+                }
+            }
+            "lens" | "canvas" | "spec" | "scenes" => {
                 for path in &inputs {
                     images::validate(path)?;
                 }
@@ -775,6 +784,26 @@ impl Files {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn tray_limits_still_gif_and_tiff_to_compatible_image_tools() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        for name in ["still.gif", "photo.tiff"] {
+            let path = dir.path().join(name);
+            image::RgbaImage::new(3, 2).save(&path)?;
+            let result = tray(&json!({"paths":[path],"tool":"images"}))?;
+            let tools = result["tools"].as_array().unwrap();
+            assert!(tools.iter().any(|t| t == "images"));
+            for tool in ["canvas", "lens", "spec", "scenes", "templates"] {
+                assert!(!tools.iter().any(|t| t == tool));
+            }
+            let disguised = dir.path().join("wrong.jpg");
+            std::fs::rename(path, &disguised)?;
+            assert!(tray(&json!({"paths":[disguised],"tool":"images"})).is_err());
+            std::fs::remove_file(disguised)?;
+        }
+        Ok(())
+    }
+
     #[test]
     fn invalid_batch_skips_processing_and_keeps_all_files_untouched() -> Result<()> {
         let path = std::env::current_dir()?.join("Cargo.toml");

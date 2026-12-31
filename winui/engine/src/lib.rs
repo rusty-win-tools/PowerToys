@@ -6,6 +6,8 @@ pub mod native;
 pub mod bench;
 pub mod mixer;
 
+pub mod orbit;
+
 // Embed only the headless workspace modules; no legacy window or shell is launched.
 #[path = r"..\..\..\workspaces\scenes\src\apply.rs"]
 pub mod apply;

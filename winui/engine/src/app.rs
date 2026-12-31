@@ -38,6 +38,8 @@ mod launcher;
 mod pointer;
 #[path = "profiles.rs"]
 mod profiles;
+#[path = "quick_launch.rs"]
+mod quick_launch;
 #[path = "quick_preview.rs"]
 mod quick_preview;
 #[path = "workflow.rs"]
@@ -205,6 +207,7 @@ pub struct Engine {
     images: images::Images,
     workflow: workflow::Workflow,
     desk: desktop_tools::DesktopTools,
+    quick: quick_launch::QuickLaunch,
     desks: profiles::Desks,
     scenes: profiles::Appearance,
     gesture: pointer::Gestures,
@@ -223,6 +226,7 @@ impl Default for Engine {
             images: images::Images::default(),
             workflow: workflow::Workflow::default(),
             desk: desktop_tools::DesktopTools::default(),
+            quick: quick_launch::QuickLaunch::default(),
             desks: profiles::Desks::default(),
             scenes: profiles::Appearance::default(),
             gesture: pointer::Gestures::default(),
@@ -397,6 +401,10 @@ impl Engine {
     pub fn handle(&mut self, request: &Value) -> Result<Value> {
         let text = |key: &str| request[key].as_str().context("Enter a value.");
         match text("op")? {
+            "file.tray" if request["tool"] == "orbit" => {
+                quick_launch::check_input(request)?;
+                self.files.handle("file.tray", request)
+            }
             op if op.starts_with("file.") => self.files.handle(op, request),
             op if op.starts_with("doc.") => self.documents.handle(op, request),
             op if op.starts_with("dev.") => self.developer.handle(op, request),
@@ -407,6 +415,7 @@ impl Engine {
             op if op.starts_with("pointer.") => self.pointer.handle(op, request),
             op if op.starts_with("clip.") => self.clips.handle(op, request),
             op if op.starts_with("launcher.") => launcher::handle(op, request),
+            op if op.starts_with("orbit.") => self.quick.handle(op, request),
             op if op.starts_with("desk.") => self.desk.handle(op, request, &self.session),
             op if ["focus.", "awake.", "set.", "paste."]
                 .iter()

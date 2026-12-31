@@ -50,21 +50,31 @@ pub fn run<A: eframe::App + 'static>(
     let Some(root) = std::env::var_os("LOCALAPPDATA") else {
         return native::message(name, "Local application data is unavailable.");
     };
-    let dir = PathBuf::from(root).join("Rusty").join(name);
+    let base = PathBuf::from(root).join("Rusty").join("PowerToys");
+    let dir = if name == "PowerToys" {
+        base.clone()
+    } else {
+        base.join("workspaces").join(name)
+    };
     if let Err(e) = fs::create_dir_all(&dir) {
         return native::message(name, &e.to_string());
     }
-    let _lock = {
-        let Ok(lock) = fs::File::create(dir.join("session.lock")) else {
-            return native::message(name, "Could not open the session lock.");
-        };
-        if lock.try_lock().is_err() {
-            return native::message(name, "Already running. Check your taskbar.");
-        }
-        lock
+    // The dashboard and each workspace have independent settings and history.
+    let Ok(_lock) = fs::File::create(dir.join("session.lock")) else {
+        return native::message(name, "Could not open the session lock.");
+    };
+    if _lock.try_lock().is_err() {
+        return native::message(
+            name,
+            "Already running. Close the existing window before sending new files.",
+        );
+    }
+    let title = match name {
+        "PowerToys" => "Rusty Power Toys".to_owned(),
+        name => format!("Rusty Power Toys  |  {name}"),
     };
     let viewport = ViewportBuilder::default()
-        .with_title("Rusty Power Toys")
+        .with_title(title)
         .with_inner_size([1100., 730.])
         .with_min_inner_size([820., 540.])
         .with_drag_and_drop(true)
@@ -92,6 +102,7 @@ pub fn run<A: eframe::App + 'static>(
 }
 
 pub struct Shell {
+    name: &'static str,
     pub dir: PathBuf,
     pub t: Palette,
     hwnd: isize,
@@ -102,9 +113,18 @@ pub struct Shell {
 
 impl Shell {
     fn new(name: &'static str, dir: PathBuf, cc: &eframe::CreationContext<'_>) -> Self {
-        let prefs = fs::read(dir.join("appearance")).unwrap_or_default();
+        let prefs = fs::read(dir.join("appearance"))
+            .or_else(|e| {
+                if name == "PowerToys" {
+                    Err(e)
+                } else {
+                    fs::read(dir.join(r"..\..\appearance"))
+                }
+            })
+            .unwrap_or_default();
         let light = prefs.first() == Some(&1);
         let shell = Self {
+            name,
             t: Palette::new(light, name),
             dir,
             hwnd: native::window(cc),
@@ -181,24 +201,29 @@ impl Shell {
             )
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing.y = UNIT;
-                ui.horizontal(|ui| {
-                    if !compact {
-                        ui.add_space(4.);
-                        ui.label(RichText::new("Utilities").font(bold(23.)).color(t.accent));
-                    }
-                    ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                        let code = if compact { "\u{e76c}" } else { "\u{e76b}" };
-                        if glyph_button(ui, code, "Toggle sidebar  (Ctrl+B)").clicked() {
-                            self.compact = !self.compact;
+                let title = match self.name {
+                    "PowerToys" => "Power Toys",
+                    "ImageConverter" => "Images",
+                    "MouseFunny" => "Pointer",
+                    "FuzzyFinder" => "Finder",
+                    "DevTools" => "Dev Tools",
+                    other => other,
+                };
+                if sidebar_header(ui, t, self.name, title, compact) {
+                    self.compact = !self.compact;
+                }
+                ui.add_space(12.);
+                let bottom = if compact { 52. } else { 82. };
+                ScrollArea::vertical()
+                    .id_salt("pages")
+                    .max_height((ui.available_height() - bottom).max(60.))
+                    .show(ui, |ui| {
+                        for (index, &(icon, text)) in items.iter().enumerate() {
+                            if nav_row(ui, t, compact, icon, text, index == *page).clicked() {
+                                *page = index;
+                            }
                         }
                     });
-                });
-                ui.add_space(22.);
-                for (index, &(icon, text)) in items.iter().enumerate() {
-                    if nav_row(ui, t, compact, icon, text, index == *page).clicked() {
-                        *page = index;
-                    }
-                }
                 ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
                     let (icon, label) = if self.light {
                         ("\u{e708}", "Dark theme")
@@ -207,7 +232,7 @@ impl Shell {
                     };
                     if nav_row(ui, t, compact, icon, label, false).clicked() {
                         self.light = !self.light;
-                        self.t = Palette::new(self.light, "PowerToys");
+                        self.t = Palette::new(self.light, self.name);
                         self.apply_theme(ctx);
                     }
                     if !compact && !shortcut.is_empty() {
@@ -226,6 +251,55 @@ impl Shell {
             ctx.request_repaint();
         }
     }
+}
+
+fn logo(ui: &mut Ui, t: Palette, name: &str) -> Response {
+    let (rect, response) = ui.allocate_exact_size(Vec2::splat(28.), Sense::hover());
+    let (_, lines) = mark::design(name);
+    let mut bounds = Rect::NOTHING;
+    for &(x, y, u, v) in lines {
+        bounds.extend_with(pos2(x as f32, y as f32));
+        bounds.extend_with(pos2(u as f32, v as f32));
+    }
+    let stroke = Stroke::new(2.4_f32, t.accent);
+    let scale = (rect.width() - stroke.width) / bounds.width().max(bounds.height()).max(1.);
+    let at = |x: i16, y: i16| rect.center() + (pos2(x as f32, y as f32) - bounds.center()) * scale;
+    for &(x, y, u, v) in lines {
+        ui.painter().line_segment([at(x, y), at(u, v)], stroke);
+    }
+    response
+}
+
+fn sidebar_header(ui: &mut Ui, t: Palette, name: &str, title: &str, compact: bool) -> bool {
+    if compact {
+        return ui
+            .vertical_centered(|ui| {
+                ui.spacing_mut().button_padding.x = 8.;
+                logo(ui, t, name).on_hover_text(title);
+                glyph_button(ui, "\u{e76c}", "Expand sidebar  (Ctrl+B)").clicked()
+            })
+            .inner;
+    }
+    ui.horizontal(|ui| {
+        ui.spacing_mut().button_padding.x = 8.;
+        ui.spacing_mut().item_spacing.x = 7.;
+        ui.add_space(8.);
+        logo(ui, t, name).on_hover_text(title);
+        let width = (ui.available_width() - CONTROL - ui.spacing().item_spacing.x).max(1.);
+        let natural = ui
+            .painter()
+            .layout_no_wrap(title.to_owned(), bold(25.), t.accent)
+            .size()
+            .x;
+        let size = (25. * width / natural.max(1.)).clamp(16., 25.).floor();
+        ui.allocate_ui(vec2(width, CONTROL), |ui| {
+            ui.set_min_width(width);
+            ui.add(Label::new(RichText::new(title).font(bold(size)).color(t.accent)).truncate())
+                .on_hover_text(title);
+        });
+        glyph_button(ui, "\u{e76b}", "Collapse sidebar  (Ctrl+B)").clicked()
+    })
+    .inner
 }
 
 fn nav_row(
@@ -297,6 +371,50 @@ pub fn panel<R>(ui: &mut Ui, t: Palette, inner: impl FnOnce(&mut Ui) -> R) -> R 
         })
         .inner
 }
+pub fn card_row<R>(
+    ui: &mut Ui,
+    t: Palette,
+    columns: usize,
+    draw: impl FnOnce(&mut [&mut Ui]) -> R,
+) -> R {
+    framed_row(ui, columns, |_| card(t), draw)
+}
+
+/// Lay out content once, then paint each occupied frame to the tallest card in this row.
+pub fn framed_row<R>(
+    ui: &mut Ui,
+    columns: usize,
+    mut style: impl FnMut(usize) -> Frame,
+    draw: impl FnOnce(&mut [&mut Ui]) -> R,
+) -> R {
+    ui.columns(columns.max(1), |cells| {
+        let mut frames: Vec<_> = cells
+            .iter_mut()
+            .enumerate()
+            .map(|(i, cell)| style(i).begin(cell))
+            .collect();
+        let mut bodies: Vec<_> = frames.iter_mut().map(|f| &mut f.content_ui).collect();
+        for body in &mut bodies {
+            body.set_width(body.available_width());
+        }
+        let result = draw(&mut bodies);
+        let bottom = frames
+            .iter()
+            .filter(|f| f.content_ui.min_size().y > 0.)
+            .map(|f| f.frame.outer_rect(f.content_ui.min_rect()).bottom())
+            .fold(f32::NEG_INFINITY, f32::max);
+        for (mut frame, cell) in frames.into_iter().zip(cells) {
+            if frame.content_ui.min_size().y > 0. {
+                frame
+                    .content_ui
+                    .expand_to_include_y(bottom - frame.frame.total_margin().bottom);
+                frame.end(cell);
+            }
+        }
+        result
+    })
+}
+
 pub fn small(t: Palette, text: impl Into<String>) -> RichText {
     RichText::new(text).size(CAPTION).color(t.sub)
 }

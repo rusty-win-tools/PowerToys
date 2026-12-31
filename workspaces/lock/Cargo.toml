@@ -1,0 +1,20 @@
+[package]
+name = "power_lock"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata.origin]
+project = "rusty-win-tools/Lock"
+revision = "bfa5b574b22c45ed8e2729b035630143c1388294"
+
+[dependencies]
+pulse_ui = { path = "../../ui" }
+rfd = "0.15"
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Storage_FileSystem",
+    "Win32_System_RestartManager", "Win32_System_Threading",
+] }
+
+[dev-dependencies]
+tempfile = "3"

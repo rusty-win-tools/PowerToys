@@ -1,0 +1,20 @@
+[package]
+name = "power_fuzzyfinder"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata.origin]
+project = "rusty-win-tools/FuzzyFinder"
+revision = "2055400795d4a65c41eeb57d7b2e5e0510bfa34a"
+
+[dependencies]
+pulse_ui = { path = "../../ui" }
+rfd = "0.15"
+globset = "0.4"
+ignore = "0.4"
+nucleo-matcher = { version = "0.3", default-features = false, features = ["unicode-casefold", "unicode-normalization"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Storage_FileSystem", "Win32_System_Com", "Win32_System_WindowsProgramming",
+    "Win32_UI_Shell", "Win32_UI_Shell_Common",
+] }

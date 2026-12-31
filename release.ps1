@@ -17,8 +17,10 @@ $target, $machine = switch ($arch) {
 }
 $metadata = cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json
 if ($LASTEXITCODE) { throw 'Cannot read Cargo metadata' }
-$package = $metadata.packages[0].name
-$name = $metadata.packages[0].metadata.rusty.app
+$app = $metadata.packages | Where-Object { $_.metadata.rusty.app -eq 'PowerToys' }
+if (@($app).Count -ne 1) { throw 'Missing Power Toys package' }
+$package = $app.name
+$name = $app.metadata.rusty.app
 Write-Host "Building $name for $target"
 cargo fmt --all --check
 if ($LASTEXITCODE) { throw 'Formatting failed' }

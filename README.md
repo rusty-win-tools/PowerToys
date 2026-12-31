@@ -1,12 +1,12 @@
 <p align="center"><img src="docs/images/banner.svg" width="100%" alt="Rusty Power Toys: A toolbox of everyday Windows desktop shortcuts"></p>
 <h1 align="center"><img src="docs/images/icon.svg" width="40" height="40" align="middle" alt=""> Rusty Power Toys</h1>
-<p align="center"><a href="#windows-downloads">Install</a> &middot; <a href="#use-the-four-tools">Use the four tools</a> &middot; <a href="#privacy-and-storage">Privacy</a> &middot; <a href="#build">Build</a> &middot; <a href="https://github.com/rusty-win-tools/PowerToys/blob/main/docs/images/icon.ico?raw=true">Windows icon</a></p>
+<p align="center"><a href="#windows-downloads">Install</a> &middot; <a href="#find-a-tool">Find a tool</a> &middot; <a href="#workspaces">Workspaces</a> &middot; <a href="#privacy-and-storage">Privacy</a> &middot; <a href="#build">Build</a> &middot; <a href="https://github.com/rusty-win-tools/PowerToys/blob/main/docs/images/icon.ico?raw=true">Windows icon</a></p>
 
-An independent, offline workbench for arranging windows, mixing colors, cleaning up text and measuring the space between two points. No background service or global shortcuts.
+One Windows executable with **34 utilities**. Tile a desktop, read text from a screenshot, preview a batch of file changes or build a set of tools for your next presentation. The 17 independent workspace windows are built in; there is no need to install other Rusty apps.
 
 ## Windows downloads
 
-Sign in to GitHub with access to this repository. Check **Settings > System > About > System type** if you're unsure which file to use.
+Choose the download that matches **Settings > System > About > System type**. No GitHub account is required.
 
 | Your PC | Installer | Portable |
 | --- | --- | --- |
@@ -17,13 +17,19 @@ Sign in to GitHub with access to this repository. Check **Settings > System > Ab
 - **Portable:** Extract the ZIP to a folder and run `PowerToys.exe`. No setup is required.
 
 The [latest release](https://github.com/rusty-win-tools/PowerToys/releases/latest) includes standalone executables and checksums.
-To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt`.
+To verify an MSI, ZIP or EXE, open PowerShell in your download folder and run
+`Get-FileHash .\PowerToys-windows-x64.msi -Algorithm SHA256`, replacing the filename with yours.
+Compare the hash with the entry for that filename in `SHA256SUMS.txt` from the same release.
 
 Use Windows 10 or 11 with an OpenGL-capable graphics driver.
 
-## Use the four tools
+## Find a tool
 
-Use **Ctrl+1** through **Ctrl+4** to switch tools. **Ctrl+B** toggles the sidebar; the sun or moon switches the app theme.
+- Press **Ctrl+K** in the dashboard, type a task such as `ocr table` or `rename undo` and press **Enter**. Use the categories to browse. **Pin** adds a tool to Pinned. Preferences lets you clear or disable the last 12 tools.
+- **Shortcuts** assigns **Ctrl+Alt+Shift** plus a letter or digit for use while the dashboard is running. A Window board shortcut toggles the foreground window's pin. Other shortcuts open the tool. If another app reserved the combination, choose a different one or close it and retry.
+- Drop files on the dashboard or pass them after `PowerToys.exe`. **File tray** holds up to 128 files. Select a compatible action: preview, rename, convert pictures, inspect locks or calculate checksums. One picture can also go to Screenshot studio, Text extractor or Design inspector. Send a single text file to the document tools, or choose **Developer bench** to open one file with a tool of your choice. Close an existing workspace before sending a new selection. Clearing the tray doesn't change the files.
+- **Tool sets** builds named groups of up to six workspace windows. Start with a preset or choose your own. Review the tools and select **Open selected windows**. Nothing starts at sign-in. Closing the dashboard leaves those windows running.
+- **Ctrl+B** toggles the sidebar. The sun or moon changes the theme. **Ctrl+1** through **Ctrl+4** keep their original dashboard shortcuts:
 
 ### 1 · Window board
 
@@ -49,9 +55,34 @@ Input is limited to 32 KiB of UTF-8. Line endings are normalized for editing. Un
 
 Use the A and B timers, or press **F8** and **F9** with the app focused while pointing anywhere on the desktop. **Esc** cancels a timer. Read or copy the distance, signed offsets and clockwise angle. These are differences in desktop pixel coordinates, not physical lengths or inclusive pixel counts.
 
+## Workspaces
+
+Tools with an arrow open in their own windows. The dashboard can bring them back to the front. They have their own keyboard shortcuts, undo limits and save prompts.
+
+| Task | Built-in windows |
+| --- | --- |
+| Arrange a desktop | **Quick launch** searches open windows and saved favorites. **Desk profiles** restores positions and audio settings. **Live crops** combines cropped windows and widgets. **Appearance** previews, applies and schedules wallpaper and theme changes. |
+| Work on files | **File finder** searches folders by fragments of a path. **Quick preview** shows documents, media and hex. **Bulk rename** previews rules and writes an undo history. **File locks** reports processes using the selection. |
+| Prepare images | **Image resizer** converts a batch to new files. **Screenshot studio** annotates, covers and exports pixels. **Text extractor** reads text, columns and QR codes using local Windows OCR. **Design inspector** measures color, spacing and edges. |
+| Present and navigate | **Keep awake** requests a temporary idle-sleep exception. **Pointer effects** previews trails before activating them. **Mouse gestures** trains and assigns strokes; start in preview before enabling actions. |
+| Work with data | **Smart paste** manages snippets, optional clipboard history and combined copies. **Developer bench** includes 100 tools for text, data, files, web design, math and time. |
+
+### More dashboard utilities
+
+- **Zone editor:** Select a display, split the selected area horizontally or vertically, and adjust the first part's percentage. Repeat for up to 12 zones. Assign distinct, restored windows and choose **Place assigned windows**. Undo restores the previous group. Save the geometry for another monitor; window titles and assignments aren't saved. Refresh with **F5**.
+- **Display map** copies work-area dimensions and origins. **Mouse jump** moves the pointer to a chosen point or center and can return it to its old position.
+- **Quick accents** copies letters and symbols and builds phrases. **Shortcut guide** searches Windows shortcuts and copies a filtered list. **Focus blocks** alternates timed work and breaks with pause, resume and skip. Leave the dashboard open to see the timer and reminders.
+- **New from template** uses `{{title}}`, `{{author}}`, `{{date}}` and `{{time}}`. Save the source to reuse it or create a new document from the preview.
+- **Hosts workbench** checks addresses, aliases, duplicates and conflicts. **Registry preview** shows keys, deletions, DWORDs and multiline values, not a simulation of the live registry. Both accept UTF-8 or BOM-marked UTF-16 LE up to 512 KiB. Filter and copy a review or save a new UTF-8 source copy. Neither applies edits to Windows.
+- **Command lookup** inspects up to 256 PATH entries for duplicates, missing folders and command matches. It skips relative and UNC paths; it does not run the command or simulate every shell's lookup rules.
+- **Environment profiles:** Open or type `NAME=value` lines, choose a trusted EXE, review the overrides, then approve a single launch. Only that process and its children inherit the changes. Profiles are plain text; do not put secrets in them.
+- **Verify downloads** streams SHA-256 or SHA-512 for up to 256 files. Paste the expected digest from a trusted source to find matching files. Cancel a batch or save the successful results to a new text file. A match checks file contents, not publisher identity.
+
 ## Privacy and storage
 
-The app runs offline. It does not change Windows settings or collect input in the background. Window titles, measurements, sampled colors, text and undo data are session-only. Only explicit copy actions place results on the Windows clipboard, which may have its own history or sync settings. The app keeps appearance preferences and a single-instance lock in `%LOCALAPPDATA%\Rusty\PowerToys`. Close the app before removing that folder or the extracted files.
+Dashboard settings, named layouts and tool sets are in `%LOCALAPPDATA%\Rusty\PowerToys`. Each workspace has an independent folder under `workspaces`, separate from the standalone app. The tray, text buffers and measurements are session-only. Bulk rename journals, saved profiles, clipboard history and other workspace data can persist. Close all windows before backing up or removing these folders.
+
+No account, separate service or download is needed for these tools. Screen tools can see captured content. Smart paste capture is opt-in and remembers its last setting; use its Privacy page to pause or clear history. Windows clipboard sync and apps you launch are independent. Some windows, hotkeys, OCR languages and display features may be unavailable because of Windows permissions, language packages or another app. Workspace actions such as wallpaper changes and renaming files can outlast the session.
 
 ## Build
 
@@ -64,7 +95,7 @@ cargo test --locked
 .\release.ps1 -Architecture arm64
 ```
 
-The release script checks formatting, tests and Clippy, builds with the static CRT and writes the portable archive under `dist`. Cross-compiled tests require the target machine to execute. Tests use synthetic inputs and a fake window backend; they do not manipulate your desktop.
+The release script checks formatting, tests and Clippy, builds with the static CRT and writes the portable archive under `dist`. Cross-compiled tests require the target machine to execute. The Rust workspace embeds each tool from source with its original project and revision in `workspaces\<tool>\Cargo.toml`. No adjacent checkout is required.
 
 ### Build the Windows installer
 

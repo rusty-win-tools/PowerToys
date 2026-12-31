@@ -7,10 +7,43 @@ publish = false
 [package.metadata.rusty]
 app = "PowerToys"
 
+[workspace]
+resolver = "3"
+members = ["workspaces/*"]
+exclude = ["ui"]
+default-members = [".", "workspaces/*"]
+
 [dependencies]
 pulse_ui = { path = "ui" }
+anyhow = "1"
+arboard = { version = "3.7", default-features = false }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+power_awake = { path = "workspaces/awake" }
+power_batch = { path = "workspaces/batch" }
+power_canvas = { path = "workspaces/canvas" }
+power_devtools = { path = "workspaces/devtools" }
+power_dock = { path = "workspaces/dock" }
+power_fuzzyfinder = { path = "workspaces/fuzzyfinder" }
+power_gesture = { path = "workspaces/gesture" }
+power_imageconverter = { path = "workspaces/imageconverter" }
+power_lens = { path = "workspaces/lens" }
+power_lock = { path = "workspaces/lock" }
+power_mosaic = { path = "workspaces/mosaic" }
+power_mousefunny = { path = "workspaces/mousefunny" }
+power_orbit = { path = "workspaces/orbit" }
+power_peek = { path = "workspaces/peek" }
+power_recall = { path = "workspaces/recall" }
+power_scenes = { path = "workspaces/scenes" }
+power_spec = { path = "workspaces/spec" }
 windows-sys = { version = "0.61", features = [
     "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_WindowsAndMessaging",
+    "Win32_System_Threading", "Win32_UI_Input_KeyboardAndMouse", "Win32_System_Registry",
+    "Win32_Storage_FileSystem", "Win32_UI_Shell",
 ] }
 
 [build-dependencies]

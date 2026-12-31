@@ -170,6 +170,77 @@ impl<D: Desktop> Session<D> {
         Ok(())
     }
 
+    pub fn arrange_group(
+        &self,
+        display: Display,
+        targets: &[(WindowId, Bounds)],
+        undo: &mut Vec<Window>,
+    ) -> Result<(), String> {
+        if !self.desktop.displays()?.contains(&display) {
+            return Err("Displays changed. Refresh and review the layout.".into());
+        }
+        let mut review = Vec::new();
+        for &(id, target) in targets {
+            if review.iter().any(|(w, _): &(Window, Bounds)| w.id == id) {
+                return Err("Choose a different window for each zone.".into());
+            }
+            review.push((self.movable(id)?, target));
+        }
+        if review.is_empty() {
+            return Err("Assign at least one window.".into());
+        }
+        let mut moved = Vec::new();
+        for (w, target) in review {
+            if w.bounds == target {
+                continue;
+            }
+            if let Err(e) = self
+                .movable(w.id)
+                .and_then(|_| self.desktop.place(w.id, target))
+            {
+                if !moved.is_empty() {
+                    *undo = moved;
+                }
+                return Err(format!(
+                    "Placement stopped: {e} Undo layout restores previously moved windows."
+                ));
+            }
+            moved.push(w);
+        }
+        if !moved.is_empty() {
+            *undo = moved;
+        }
+        Ok(())
+    }
+
+    pub fn restore_group(&self, undo: &mut Vec<Window>) -> Result<(), String> {
+        let displays = self.desktop.displays()?;
+        let mut failed = Vec::new();
+        undo.retain(|w| {
+            if self.desktop.identity(w.id.handle) != Some(w.id) {
+                return false;
+            }
+            if displays.iter().any(|d| d.work.overlaps(w.bounds))
+                && self
+                    .movable(w.id)
+                    .and_then(|_| self.desktop.place(w.id, w.bounds))
+                    .is_ok()
+            {
+                return false;
+            }
+            failed.push(w.title.clone());
+            true
+        });
+        if failed.is_empty() {
+            Ok(())
+        } else {
+            Err(format!(
+                "Restore these windows or reconnect their display, then retry: {}",
+                failed.join(", ")
+            ))
+        }
+    }
+
     pub fn undo(&mut self) -> Result<(), String> {
         if let Some(before) = &self.previous {
             if !self
@@ -318,5 +389,26 @@ mod tests {
         s.undo().unwrap();
         s.undo().unwrap();
         assert_eq!(desk.moves.take(), [tile(LEFT.work, 3, 0), LEFT.work]);
+    }
+
+    #[test]
+    fn groups_validate_before_moving_and_restore_after_reconnecting() {
+        let desk = Desk::default();
+        let session = Session::new(&desk);
+        let target = (ID, tile(LEFT.work, 1, 0));
+        let mut undo = Vec::new();
+        assert!(
+            session
+                .arrange_group(LEFT, &[target, target], &mut undo)
+                .is_err()
+        );
+        assert!(desk.moves.borrow().is_empty());
+        session.arrange_group(LEFT, &[target], &mut undo).unwrap();
+        desk.change.set(true);
+        assert!(session.restore_group(&mut undo).is_err());
+        desk.change.set(false);
+        session.restore_group(&mut undo).unwrap();
+        assert_eq!(desk.moves.take(), [target.1, LEFT.work]);
+        assert!(undo.is_empty());
     }
 }

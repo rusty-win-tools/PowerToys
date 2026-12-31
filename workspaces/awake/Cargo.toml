@@ -1,0 +1,17 @@
+[package]
+name = "power_awake"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata.origin]
+project = "rusty-win-tools/Awake"
+revision = "a682a7a8cccfbe7b42ff4acb1a14d426190150e3"
+
+[dependencies]
+pulse_ui = { path = "../../ui" }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Power",
+    "Win32_System_RemoteDesktop", "Win32_System_SystemServices", "Win32_System_Threading",
+] }

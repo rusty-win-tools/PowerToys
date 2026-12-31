@@ -1,0 +1,21 @@
+[package]
+name = "power_orbit"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata.origin]
+project = "rusty-win-tools/Orbit"
+revision = "57d388182d95c9b4722a4b924a85259ff7c61b38"
+
+[dependencies]
+pulse_ui = { path = "../../ui" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+windows = { version = "0.61", features = ["Win32_UI_Shell_Common", "Win32_System_Com"] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Storage_FileSystem",
+    "Win32_Security_Cryptography",
+    "Win32_System_Diagnostics_ToolHelp", "Win32_System_WindowsProgramming",
+    "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging",
+] }

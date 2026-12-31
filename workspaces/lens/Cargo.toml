@@ -1,0 +1,27 @@
+[package]
+name = "power_lens"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata.origin]
+project = "rusty-win-tools/Lens"
+revision = "0382e9b34b41f779c221b1109f0f8683808b59fc"
+
+[dependencies]
+pulse_ui = { path = "../../ui" }
+anyhow = "1"
+arboard = { version = "3.7", default-features = false }
+image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "webp"] }
+rfd = "0.15"
+rqrr = "0.10"
+windows = { version = "0.61", features = [
+    "Globalization", "Graphics_Imaging", "Media_Ocr", "Storage_Streams", "Win32_System_WinRT",
+] }
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader",
+    "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_WindowsAndMessaging",
+] }
+
+[dev-dependencies]
+qrcode = { version = "0.14", default-features = false, features = ["image"] }

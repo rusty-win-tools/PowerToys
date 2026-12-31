@@ -33,14 +33,14 @@ fn rgb(c: u32) -> Color32 {
 }
 
 impl Palette {
-    pub fn new(light: bool, _name: &str) -> Self {
+    pub fn new(light: bool, name: &str) -> Self {
         let series = if light {
             [0x006c5b, 0x7248bb, 0x1265b1, 0x994e0d, 0xa82d6d, 0x006d78]
         } else {
             [0x60e6c4, 0xb89fff, 0x6ec7ff, 0xffba6e, 0xff94cf, 0x5ee2db]
         }
         .map(rgb);
-        let accent = series[5];
+        let accent = series[super::mark::design(name).0];
         let [base, panel, surface, line, ink, sub, danger, warning] = if light {
             [
                 0xeff3f8, 0xffffff, 0xf4f7fb, 0xdbe2ec, 0x142136, 0x4b6079, 0xb52645, 0x96510a,

@@ -1,0 +1,19 @@
+[package]
+name = "power_spec"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata.origin]
+project = "rusty-win-tools/Spec"
+revision = "8ddf4656185fdc52b14af1fb9440fdffec185c9c"
+
+[dependencies]
+pulse_ui = { path = "../../ui" }
+anyhow = "1"
+arboard = "3.7"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "webp"] }
+rfd = "0.15"
+windows-sys = { version = "0.61", features = [
+    "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_UI_HiDpi", "Win32_UI_WindowsAndMessaging",
+] }

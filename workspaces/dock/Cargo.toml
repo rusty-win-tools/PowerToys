@@ -1,0 +1,22 @@
+[package]
+name = "power_dock"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[package.metadata.origin]
+project = "rusty-win-tools/Dock"
+revision = "6a67687830e1785f85b3f6458e8c8860c7cd9d5a"
+
+[dependencies]
+pulse_ui = { path = "../../ui" }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+windows = { version = "0.62.2", features = [
+    "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_FunctionDiscovery",
+    "Win32_Devices_Properties", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi",
+    "Win32_Media_Audio_Endpoints", "Win32_System_Com_StructuredStorage",
+    "Win32_System_SystemInformation", "Win32_System_Variant", "Win32_UI_HiDpi",
+    "Win32_UI_Shell_PropertiesSystem", "Win32_UI_WindowsAndMessaging",
+] }

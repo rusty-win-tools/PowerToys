@@ -89,6 +89,13 @@ Dashboard settings, named layouts and tool sets are in `%LOCALAPPDATA%\Rusty\Pow
 
 No account, separate service or download is needed for these tools. Screen tools can see captured content. Smart paste capture is opt-in and remembers its last setting; use its Privacy page to pause or clear history. Windows clipboard sync and apps you launch are independent. Some windows, hotkeys, OCR languages and display features may be unavailable because of Windows permissions, language packages or another app. Workspace actions such as wallpaper changes and renaming files can outlast the session.
 
+## App updates
+
+**App updates > Check for updates** compares this copy with the latest stable release on GitHub.
+Turn on **Check automatically** for daily checks while the app is open and an in-app notice for each new version.
+Checks are optional and off by default. They request only this app's public release address, never upload
+your files or install anything. Check preferences and results are saved locally.
+
 ## WinUI 3 and local builds
 
 The Windows downloads use WinUI 3 and a local Rust engine. Settings and

@@ -58,7 +58,7 @@ unicode-segmentation = "1"
 unicode_names2 = "1"
 url = "2"
 uuid = { version = "1", features = ["v4", "v7"] }
-zip = { version = "4", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 windows = { version = "0.62.2", features = [
     "Win32_Devices_DeviceAndDriverInstallation", "Win32_Devices_FunctionDiscovery",
     "Win32_Devices_Properties", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi",

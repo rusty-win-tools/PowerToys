@@ -97,7 +97,7 @@ public sealed partial class MainWindow
             input.Text = "";
             dirty = false;
         });
-        return Scroll(Card(Stack(target, status, Columns(input, output), Bar(prepare, copy, clear))),
+        return Scroll(Card(Stack(target, status, RustyUi.Pair(input, output, 610), Bar(prepare, copy, clear))),
             PrivateCopies(input, () => dirty = false));
     }
 
@@ -107,22 +107,34 @@ public sealed partial class MainWindow
         var members = new ListView { SelectionMode = ListViewSelectionMode.Multiple, Height = 348 };
         AutomationProperties.SetName(members, "Select up to twelve tools");
         var catalog = Tools.Where(tool => tool.Key != "sets").ToArray();
-        members.ItemsSource = catalog.Select(tool => tool.Name).ToArray();
+        var choices = new Dictionary<string, ListViewItem>();
+        foreach (var tool in catalog)
+        {
+            bool workspace = IsWorkspace(tool.Key);
+            var icon = new FontIcon { Glyph = tool.Glyph, FontSize = 15, Foreground = Accent };
+            var marker = new FontIcon { Glyph = "\uE8A7", FontSize = 14, Visibility = ShowIf(workspace) };
+            if (workspace) ToolTipService.SetToolTip(marker, "Supports a separate window");
+            var item = new ListViewItem { Tag = tool.Key, Content = Row(icon, Body(tool.Name), marker), Style = StyleFor("ResultItem") };
+            AutomationProperties.SetName(item, workspace ? $"{tool.Name}, separate window available" : tool.Name);
+            choices[tool.Key] = item;
+            members.Items.Add(item);
+        }
+        var selection = Note("");
         var saved = Stack();
-        var status = Body("Cycle through up to twelve tools here, or open up to six separate workspace windows. Opening tools never runs their actions.");
+        var status = Body("Cycle through up to twelve tools here, or open up to six separate windows. Opening tools never runs their actions.");
         var savedSets = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
         string[] active = [];
-        string[] SelectionKeys() => members.SelectedItems.Select(value => catalog.First(tool => tool.Name == value.ToString()).Key).ToArray();
+        string[] SelectionKeys() => members.SelectedItems.Cast<ListViewItem>().Select(item => (string)item.Tag).ToArray();
         void Choose(string label, string[] keys)
         {
             name.Text = label;
             members.SelectedItems.Clear();
-            foreach (string key in keys) members.SelectedItems.Add(NamedTool(key).Name);
+            foreach (string key in keys) members.SelectedItems.Add(choices[key]);
         }
         async Task OpenWindows(string[] selection)
         {
             if (selection.Length is < 1 or > 6 || !selection.All(IsWorkspace))
-                throw new InvalidOperationException("Choose one to six workspace tools. The window icon in the toolbox identifies these tools.");
+                throw new InvalidOperationException("Choose one to six tools marked with the separate-window icon.");
             string names = string.Join("\n", selection.Select(key => NamedTool(key).Name));
             if (!await ConfirmAsync("Open selected windows?", $"{names}\n\nOpen or bring forward these toolbox windows. They remain open independently. No utility actions will run.", "Open windows")) return;
             foreach (var key in selection) await OpenWorkspaceAsync(key);
@@ -137,11 +149,13 @@ public sealed partial class MainWindow
         }
         AddAccelerator(VirtualKey.PageUp, VirtualKeyModifiers.Control, () => Switch(-1));
         AddAccelerator(VirtualKey.PageDown, VirtualKeyModifiers.Control, () => Switch(1));
-        var close = LocalButton("End active set", () =>
+        var close = new Button { Content = "End active set", Visibility = Visibility.Collapsed };
+        close.Click += (_, _) =>
         {
             active = [];
             status.Text = "No set is active.";
-        });
+            close.Visibility = Visibility.Collapsed;
+        };
         void Show(JsonElement data)
         {
             saved.Children.Clear();
@@ -154,6 +168,7 @@ public sealed partial class MainWindow
                 var open = LocalButton("Cycle here", () =>
                 {
                     active = tools;
+                    close.Visibility = Visibility.Visible;
                     status.Text = $"Active: {title}   ·   Ctrl+Page Up / Page Down";
                     Switch(1);
                 });
@@ -168,7 +183,8 @@ public sealed partial class MainWindow
                     row.Children.Add(ActionButton("Open windows…", () => OpenWindows(tools)));
                 saved.Children.Add(Card(row));
             }
-            if (saved.Children.Count == 0) saved.Children.Add(Body("No tool sets yet. Select tools and save your first set."));
+            if (saved.Children.Count == 0)
+                saved.Children.Add(RustyUi.Empty("\uE8FD", "No saved sets", "Choose a preset or select tools and name your first set."));
         }
         var save = ActionButton("Save set", async () =>
         {
@@ -182,11 +198,25 @@ public sealed partial class MainWindow
             members.SelectedItems.Clear();
         }, true);
         var refresh = ActionButton("Load saved sets", async () => Show(await CallAsync(new { op = "set.list" })));
-        return Scroll(status, Bar(refresh, close), Heading("Start with a preset"),
+        var windows = ActionButton("Open selected windows…", () => OpenWindows(SelectionKeys()));
+        void Count()
+        {
+            var chosen = SelectionKeys();
+            bool compatible = chosen.Length is > 0 and <= 6 && chosen.All(IsWorkspace);
+            selection.Text = $"{chosen.Length} of 12 selected   ·   " + (chosen.Length > 12 ? "Remove tools before saving."
+                : compatible ? "All can open in separate windows." : "For separate windows, choose up to six marked tools.");
+            windows.IsEnabled = compatible;
+        }
+        members.SelectionChanged += (_, _) => Count();
+        Count();
+        var presets = Stack(Heading("Start with a preset"),
             Bar(LocalButton("Review a screenshot", () => Choose("Review a screenshot", ["canvas", "lens", "spec"])),
                 LocalButton("Organize photos", () => Choose("Organize photos", ["peek", "batch", "images"])),
-                LocalButton("Prepare a demo", () => Choose("Prepare a demo", ["awake", "pointer", "mosaic"]))),
-            Columns(Card(Stack(name, members, Bar(save, LocalButton("Clear", () => Choose("", []))),
-                ActionButton("Open selected windows…", () => OpenWindows(SelectionKeys())))), saved));
+                LocalButton("Prepare a demo", () => Choose("Prepare a demo", ["awake", "pointer", "mosaic"]))));
+        var compose = Card(Stack(name, selection, members, Bar(save, LocalButton("Clear", () => Choose("", []))), windows));
+        compose.VerticalAlignment = VerticalAlignment.Top;
+        var library = Stack(Bar(refresh, close), saved);
+        saved.Children.Add(Note("Load your sets to cycle through tools, open workspace windows or edit a selection."));
+        return Scroll(status, presets, RustyUi.Pair(compose, library, 735));
     }
 }

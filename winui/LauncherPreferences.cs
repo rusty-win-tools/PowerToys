@@ -1,15 +1,17 @@
 using System.Runtime.InteropServices;
 using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
 
 namespace RustyPreview;
 
 public sealed partial class MainWindow
 {
-    private readonly StackPanel recentTools = Stack();
+    private readonly Panel recentTools = Bar();
     private readonly StackPanel globalAssignments = Stack();
     private readonly TextBlock launcherState = Body("Global shortcuts are off.");
-    private readonly TextBlock historyState = Body("");
+    private readonly TextBlock historyState = Note("");
+    private Action? updateLauncherControls;
     private Dictionary<char, string> shortcutMap = [];
     private ToolboxShortcuts? registeredKeys;
     private bool rememberTools;
@@ -18,23 +20,29 @@ public sealed partial class MainWindow
     {
         var data = await CallAsync(request);
         rememberTools = data.GetProperty("remember").GetBoolean();
-        historyState.Text = rememberTools ? "Remembering the last 12 tool names only." : "Recent tools are off.";
+        historyState.Text = rememberTools ? "Only the last 12 tool names are saved." : "Recent tools are off.";
         recentTools.Children.Clear();
         foreach (var key in Strings(data.GetProperty("recent")))
             recentTools.Children.Add(LocalButton(NamedTool(key).Name, () => GoTo(ToolPage(key))));
-        if (registeredKeys != null) return;
+        if (registeredKeys != null)
+        {
+            updateLauncherControls?.Invoke();
+            return;
+        }
         shortcutMap = data.GetProperty("bindings").EnumerateObject().ToDictionary(pair => pair.Name.Single(), pair => pair.Value.ToString());
         globalAssignments.Children.Clear();
-        foreach (var (key, tool) in shortcutMap)
+        foreach (var (key, tool) in shortcutMap.OrderBy(item => item.Key))
         {
             var remove = ActionButton("Remove", async () =>
             {
                 if (registeredKeys != null) throw new InvalidOperationException("Turn shortcuts off before editing.");
                 await SetLauncherAsync(new { op = "launcher.assign", key = "", tool, requested = true, confirmed = true });
             });
-            globalAssignments.Children.Add(Row(Label($"Ctrl+Alt+Shift+{key}"), Body(NamedTool(tool).Name), remove));
+            var name = NamedTool(tool).Name;
+            AutomationProperties.SetName(remove, $"Remove shortcut for {name}");
+            globalAssignments.Children.Add(Row(RustyUi.Badge($"Ctrl+Alt+Shift+{key}"), Body(name), remove));
         }
-        if (shortcutMap.Count == 0) globalAssignments.Children.Add(Body("No shortcuts assigned."));
+        updateLauncherControls?.Invoke();
     }
 
     private FrameworkElement LauncherPreferences()
@@ -89,19 +97,21 @@ public sealed partial class MainWindow
                 }));
             });
             launcherState.Text = $"{assignments.Count} global shortcuts on for this session.";
+            updateLauncherControls?.Invoke();
         });
         void Disable()
         {
             registeredKeys?.Dispose();
             registeredKeys = null;
             launcherState.Text = "Global shortcuts are off.";
+            updateLauncherControls?.Invoke();
         }
         cleanup.Add(Disable);
         var history = ActionButton("Toggle recent tools…", async () =>
         {
             bool remember = !rememberTools;
             if (!await ConfirmAsync(remember ? "Remember tool names?" : "Turn recent tools off?",
-                remember ? "Save the last twelve tool names in the preview profile. Inputs and tool contents are not included." : "Clear recent tool names and stop saving them.",
+                remember ? "Save the last twelve tool names in this profile. Inputs and tool contents are not included." : "Clear recent tool names and stop saving them.",
                 remember ? "Enable" : "Turn off")) return;
             await SetLauncherAsync(new { op = "launcher.recent", requested = true, remember, confirmed = true });
         });
@@ -110,13 +120,29 @@ public sealed partial class MainWindow
             if (await ConfirmAsync("Clear recent tools?", "Only the list of tool names will be removed.", "Clear"))
                 await SetLauncherAsync(new { op = "launcher.recent", requested = true, remember = rememberTools, confirmed = true });
         });
+        var turnOff = LocalButton("Turn off", Disable);
+        var editor = Stack(Note("Assign a letter or digit to a tool. Saved assignments stay off until you enable them."),
+            RustyUi.Pair(tool, key, 362, 1.45), assign);
+        var bindings = new ContentControl { Content = globalAssignments, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+        var list = new ScrollViewer { Content = bindings, MaxHeight = 216 };
+        updateLauncherControls = () =>
+        {
+            bool active = registeredKeys != null;
+            history.Content = rememberTools ? "Turn recent tools off…" : "Enable recent tools…";
+            recentTools.Visibility = clear.Visibility = ShowIf(recentTools.Children.Count > 0);
+            editor.Visibility = ShowIf(!active);
+            turnOff.Visibility = ShowIf(active);
+            enable.Visibility = ShowIf(!active && shortcutMap.Count != 0);
+            bindings.IsEnabled = !active;
+            list.Visibility = ShowIf(shortcutMap.Count != 0);
+        };
+        updateLauncherControls();
         return new Expander
         {
             Header = "Recent tools and global shortcuts", HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Top, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             Content = Stack(historyState, Bar(history, clear), recentTools, Heading("Global shortcuts"), launcherState,
-                Body("Use a letter or digit for each tool. Saved assignments remain off until explicitly enabled."),
-                Columns(tool, key), Bar(assign, enable, LocalButton("Turn off", Disable)), globalAssignments)
+                editor, list, Bar(enable, turnOff))
         };
     }
 

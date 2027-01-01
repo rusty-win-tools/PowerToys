@@ -39,11 +39,11 @@ public sealed partial class MainWindow
     private void BuildBench()
     {
         var steps = Card(Stack(Columns(casing, spaces, order), Bar(skipBlank, unique, ignoreCase, crlf)));
-        var texts = Columns(Card(Stack(source, sourceStats)), Card(Stack(preview, resultStats)));
+        var texts = RustyUi.Pair(Card(Stack(source, sourceStats)), Card(Stack(preview, resultStats)), 610);
         var actions = Bar(replace, undo, LocalButton("Clear", () => ReplaceSource("")));
         var commands = Bar(LocalButton("Reset steps", () => SetSteps(null)), ActionButton("Copy result", CopyResultAsync, true));
         var bench = Stack(steps, texts, actions,
-            Body("Ctrl+Enter copies the result with LF line endings unless Copy CRLF is checked. Ignore case applies to sorting and duplicates. Only the first match is kept."));
+            Note("Ctrl+Enter copies with LF line endings unless Copy CRLF is checked. Ignore case applies to sorting and duplicates. Unique lines keeps the first match."));
         AddTool(2, new ScrollViewer { Content = bench }, commands);
         source.BeforeTextChanging += (_, e) =>
         {
@@ -150,15 +150,17 @@ public sealed partial class MainWindow
     private readonly TextBox symbolQuery = SearchBox("Find a base letter, group or symbol");
     private readonly TextBox phrase = new() { Header = "Phrase", MaxLength = 4096, IsSpellCheckEnabled = false, IsTextPredictionEnabled = false };
     private readonly GridView characters = new() { SelectionMode = ListViewSelectionMode.None };
-    private readonly TextBlock symbolCount = Caption("");
+    private readonly TextBlock symbolCount = Note("");
     private readonly List<char> recent = [];
 
     private void BuildAccents()
     {
         var clear = LocalButton("Clear", () => phrase.Text = "");
         var copy = ActionButton("Copy phrase", () => CopyAsync(phrase.Text), true);
-        var header = Stack(Card(Stack(phrase, Bar(copy, clear),
-            Body("Choose a symbol to copy it and append it to your phrase. Recent symbols last only for this session."))), symbolQuery, symbolCount);
+        var actions = Bar(copy, clear);
+        actions.VerticalAlignment = VerticalAlignment.Bottom;
+        var header = Stack(Card(Stack(RustyUi.Pair(phrase, actions, 565, 1.8),
+            Note("Choose a symbol to copy it and append it to your phrase. Recent symbols last only for this session."))), symbolQuery, symbolCount);
         AutomationProperties.SetName(characters, "Accented letters and symbols");
         symbolQuery.TextChanged += (_, _) => ShowSymbols();
         AddTool(4, Below(header, characters), show: () => { ShowSymbols(); return Task.CompletedTask; });
@@ -198,7 +200,8 @@ public sealed partial class MainWindow
                 characters.Items.Add(button);
             }
         }
-        symbolCount.Text = characters.Items.Count == 0 ? "No symbols found." : $"{characters.Items.Count} choices   ·   Search “Recent” for your last picks";
+        symbolCount.Text = characters.Items.Count == 0 ? "No symbols found. Try a base letter, “Math” or a Unicode code such as U+03C0."
+            : $"{characters.Items.Count} choices   ·   Search “Recent” for your last picks";
     }
 
     private static readonly (string Group, string Keys, string Task)[] Guide =
@@ -234,8 +237,8 @@ public sealed partial class MainWindow
         ("System", "Win + L", "Lock this PC"),
         ("System", "Ctrl + Shift + Esc", "Open Task Manager"),
         ("System", "Win + R", "Open Run"),
-        ("Power Toys", "Ctrl + K", "Search native tools"),
-        ("Power Toys", "Ctrl + 1 through 7", "Navigate the preview pages"),
+        ("Power Toys", "Ctrl + K", "Search the toolbox"),
+        ("Power Toys", "Ctrl + 1 through 9", "Open the toolbox or one of the first eight tools"),
         ("Power Toys", "Ctrl + B", "Toggle the sidebar"),
         ("Power Toys", "Ctrl + Alt + J", "Open Worksets and guide"),
         ("Power Toys", "F5", "Refresh the Window board"),
@@ -245,7 +248,7 @@ public sealed partial class MainWindow
     ];
     private readonly TextBox shortcutQuery = SearchBox("Search by task, category or key   ·   Ctrl+F");
     private readonly StackPanel shortcutRows = new() { Spacing = 6 };
-    private readonly TextBlock shortcutCount = Caption("");
+    private readonly TextBlock shortcutCount = Note("");
     private string shortcutList = "";
 
     private void BuildGuide()
@@ -262,18 +265,23 @@ public sealed partial class MainWindow
         var items = Guide.Where(g => keywords.All(term =>
             $"{g.Group} {g.Keys} {g.Task}".Contains(term, StringComparison.CurrentCultureIgnoreCase))).ToArray();
         shortcutList = string.Join("\r\n", items.Select(g => $"{g.Group}\t{g.Keys}\t{g.Task}"));
-        shortcutCount.Text = items.Length == 0 ? "No matching shortcuts." : $"{items.Length} shortcuts   ·   Copy as text without executing the shortcut";
+        shortcutCount.Text = $"{items.Length} of {Guide.Length} shortcuts   ·   Copy as text without running a shortcut";
+        if (items.Length == 0)
+        {
+            shortcutRows.Children.Add(RustyUi.Empty("\uE765", "No matching shortcuts", "Try a key or task, such as “Win” or “snap”."));
+            shortcutRows.Children.Add(LocalButton("Clear search", () => { shortcutQuery.Text = ""; shortcutQuery.Focus(FocusState.Keyboard); }));
+            return;
+        }
         foreach (var (group, keys, task) in items)
         {
             var copy = IconButton("\uE8C8", $"Copy {keys}");
             copy.Click += async (_, _) => await GuardAsync(() => CopyAsync(keys));
             var shortcut = Body(keys);
-            shortcut.Width = 208;
             shortcut.Foreground = Accent;
             shortcut.VerticalAlignment = VerticalAlignment.Center;
             var description = Stack(Body(task), Caption(group));
             description.Spacing = 2;
-            shortcutRows.Children.Add(Card(Row(shortcut, description, copy)));
+            shortcutRows.Children.Add(RustyUi.Inset(WithActions(RustyUi.Pair(shortcut, description, 400, .72), copy)));
         }
     }
 }

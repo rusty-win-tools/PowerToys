@@ -157,7 +157,7 @@ public sealed partial class MainWindow
         commit.Click += async (_, _) => await GuardAsync(async () =>
         {
             if (ticket is not ulong approved || !await ConfirmAsync("Apply this exact preview?",
-                $"{pendingSummary}\n\nMoves change the original paths. Images are new copies and may lose metadata. Undo stores paths, file identity and checksums in this preview’s profile. Existing files are not replaced.",
+                $"{pendingSummary}\n\nMoves change the original paths. Images are new copies and may lose metadata. Undo stores paths, file identity and checksums in this profile. Existing files are not replaced.",
                 "Apply")) return;
             commit.IsEnabled = false;
             await WhileBusyAsync(() => Apply(new { op = "file.apply", ticket = approved, confirmed = true }));

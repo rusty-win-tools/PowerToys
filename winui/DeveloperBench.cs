@@ -11,13 +11,17 @@ public sealed partial class MainWindow
 {
     private FrameworkElement DeveloperBench()
     {
-        var query = SearchBox("Search all developer tools   ·   Ctrl+F");
+        var query = SearchBox("Find a tool   ·   Ctrl+F");
         toolSearches["devtools"] = query;
         var group = Choice("Group", "All");
-        var menu = new ListView();
+        var menu = new ListView { ItemContainerStyle = StyleFor("ResultItem"), MaxHeight = 500 };
         AutomationProperties.SetName(menu, "Developer tools");
-        var count = Caption("Loading catalog…");
-        var help = Body("Choose a developer tool.");
+        var count = Note("Loading catalog…");
+        var current = Heading("Choose a developer tool");
+        current.TextWrapping = TextWrapping.Wrap;
+        var help = Body("");
+        var reset = LocalButton("Show all tools", () => { group.SelectedIndex = 0; query.Text = ""; });
+        reset.Visibility = Visibility.Collapsed;
         var parameters = Stack();
         var first = Editor("Input", "Type, paste or load plain text (128 KiB limit)");
         var second = Editor("Second input", "");
@@ -61,7 +65,10 @@ public sealed partial class MainWindow
                 && parts.All(part => new[] { "name", "help", "group", "tags" }.Any(key =>
                     item.GetProperty(key).ToString().Contains(part, StringComparison.CurrentCultureIgnoreCase)))).ToArray();
             menu.ItemsSource = visible.Select(item => item.GetProperty("name").ToString()).ToArray();
-            count.Text = $"{visible.Length} of {catalog.Length} tools";
+            bool empty = visible.Length == 0 && catalog.Length > 0;
+            count.Text = empty ? "No matches in this group. Try a shorter search or another group."
+                : $"{visible.Length} of {catalog.Length} tools";
+            reset.Visibility = ShowIf(empty);
         }
         async Task Choose()
         {
@@ -73,7 +80,8 @@ public sealed partial class MainWindow
             if (request != load) return;
             id = next;
             definition = data;
-            help.Text = $"{data.GetProperty("name")}   ·   {data.GetProperty("help")}";
+            current.Text = data.GetProperty("name").ToString();
+            help.Text = data.GetProperty("help").ToString();
             raw.Visibility = ShowIf(data.GetProperty("file").GetBoolean());
             raw.IsChecked = false;
             first.IsEnabled = true;
@@ -190,12 +198,11 @@ public sealed partial class MainWindow
         query.TextChanged += (_, _) => Filter();
         group.SelectionChanged += (_, _) => Filter();
         menu.SelectionChanged += async (_, _) => await GuardAsync(Choose);
-        var sidebar = Below(Stack(query, group, count), menu);
-        var view = Scroll(Card(Stack(help, parameters)), Card(Stack(filePicker, read, raw, first, second,
+        var sidebar = Card(Stack(query, group, count, reset, menu));
+        var view = Stack(Card(Stack(current, help, parameters)), filePicker, Card(Stack(read, raw, first, second,
             Bar(ActionButton("Run", () => WhileBusyAsync(Run), true), example, clear))),
             Card(Stack(feedback, colors, qr, output, Bar(copy, save, png))));
-        var layout = Columns(sidebar, view);
-        layout.ColumnDefinitions[0].Width = new GridLength(220);
+        var layout = ListWorkspace(sidebar, menu, view, 700, .53);
         layout.Loaded += async (_, _) =>
         {
             if (catalog.Length != 0) return;

@@ -152,10 +152,13 @@ public sealed partial class MainWindow
             foreach (var w in windows.Where(w => !apps.Any(a => a.Path.Equals(w.Key, StringComparison.OrdinalIgnoreCase))
                 && Match($"{Describe(w)} {w.Key} {groups.GetValueOrDefault(w.Key)}")))
                 results.Children.Add(Card(WindowRow(w)));
-            foreach (var tool in Tools.Where(t => t.Key != "orbit" && Match($"{t.Name} {t.Keywords}")))
-                results.Children.Add(Row(new FontIcon { Glyph = tool.Glyph, Foreground = Accent }, Label(tool.Name),
-                    LocalButton("Open", () => host.GoTo(ToolPage(tool.Key)))));
-            if (results.Children.Count == 0) results.Children.Add(Body("No matching entries in the loaded lists."));
+            var tools = Tools.Where(t => t.Key != "orbit" && Match($"{t.Name} {t.Group} {t.Summary} {t.Keywords}")).ToArray();
+            if (tools.Length > 0) results.Children.Add(RustyUi.Tiles(tools.Select(host.ToolLink), 270, 3));
+            if (results.Children.Count == 0)
+            {
+                results.Children.Add(RustyUi.Empty("\uE721", "No matches in the loaded lists", "Try a shorter search, or load bookmarks, workspaces or windows above."));
+                results.Children.Add(LocalButton("Clear search", () => { query.Text = ""; query.Focus(FocusState.Keyboard); }));
+            }
         }
 
         private static string Describe(ListedWindow w) =>
@@ -202,7 +205,7 @@ public sealed partial class MainWindow
         private async Task LoadOlder()
         {
             older = Read<OlderBookmark[]>(await Call(new { op = "orbit.older", requested = true }));
-            if (older.Length == 0) host.Notify("No older bookmarks found in this preview profile.");
+            if (older.Length == 0) host.Notify("No older bookmarks found in this profile.");
             Render();
         }
 

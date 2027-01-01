@@ -12,8 +12,9 @@ public sealed partial class MainWindow
     private sealed record DisplayWork(string Name, int[] Work);
 
     private readonly TextBox windowQuery = SearchBox("Filter by window title   ·   Ctrl+F");
-    private readonly ListView windowList = new();
-    private readonly TextBlock boardStatus = Body("Choose Refresh to list titled desktop windows and display work areas. Nothing is scanned in the background.");
+    private readonly ListView windowList = new() { MaxHeight = 500 };
+    private readonly TextBlock boardStatus = Note("Refresh lists windows and displays once. Nothing is scanned in the background.");
+    private readonly StackPanel boardEmpty = Stack();
     private readonly TextBlock selectedTitle = Label("Choose a window");
     private readonly TextBlock selectionInfo = Body("");
     private readonly TextBlock layoutInfo = Body("");
@@ -54,25 +55,28 @@ public sealed partial class MainWindow
         releaseAll.Click += async (_, _) => await GuardAsync(() => WindowActionAsync("release_all"));
         var work = ActionButton("Copy displays", () => CopyAsync(string.Join("\r\n",
             displays.Select(d => $"{d.Name}  ·  x {d.Work[0]}, y {d.Work[1]}"))));
+        selectedTitle.TextWrapping = TextWrapping.Wrap;
         boardControls.Children.Add(Card(Stack(selectedTitle, selectionInfo, pinWindow)));
-        boardControls.Children.Add(Card(Stack(displayChoice, Columns(tileChoice, inset), layoutCanvas, layoutInfo, Bar(placeWindow, work))));
-        boardControls.Children.Add(Body("Placement requests are asynchronous. Refresh after moving a window or changing displays."));
+        boardControls.Children.Add(Card(Stack(displayChoice, RustyUi.Pair(tileChoice, inset, 310, 1.65),
+            RustyUi.Inset(layoutCanvas), layoutInfo, Bar(placeWindow, work))));
+        boardControls.Children.Add(Note("Refresh after moving a window or changing displays. Windows applies placement requests asynchronously."));
         var sidebar = Stack(
-            Body("Pins from this session are released on close. Moves stay in place unless you undo them."),
-            Bar(undoMove, releaseAll), boardControls);
-        var listing = Below(Stack(windowQuery, boardStatus), windowList);
+            Bar(undoMove, releaseAll), boardControls,
+            Note("Session pins are released on close. Moves stay in place unless you undo them."));
+        var listing = Card(Stack(windowQuery, boardStatus, boardEmpty, windowList));
         windowQuery.TextChanged += (_, _) => FilterWindows();
         windowList.SelectionChanged += (_, _) => UpdateBoard();
         displayChoice.SelectionChanged += async (_, _) => await GuardAsync(PreviewLayoutAsync);
         tileChoice.SelectionChanged += async (_, _) => await GuardAsync(PreviewLayoutAsync);
         inset.ValueChanged += async (_, _) => await GuardAsync(PreviewLayoutAsync);
         layoutCanvas.SizeChanged += (_, _) => DrawLayout();
-        AddTool(0, Columns(listing, new ScrollViewer { Content = sidebar }), commands);
+        AddTool(0, ListWorkspace(listing, windowList, sidebar, 730, 1.12), commands);
         AddAccelerator(VirtualKey.F5, VirtualKeyModifiers.None, async () =>
         {
             if (hostIndex == 1) await GuardAsync(() => LoadBoardAsync(true));
             else if (hostIndex == ToolPage("zones") && refreshZones != null) await GuardAsync(refreshZones);
         });
+        FilterWindows();
         UpdateBoard();
     }
 
@@ -107,22 +111,40 @@ public sealed partial class MainWindow
     {
         int? prior = selected?.Index;
         windowList.Items.Clear();
-        if (boardGeneration == null) return;
+        boardEmpty.Children.Clear();
+        boardEmpty.Visibility = Visibility.Visible;
+        windowList.Visibility = Visibility.Collapsed;
+        if (boardGeneration == null)
+        {
+            if (!loadingBoard)
+                boardEmpty.Children.Add(RustyUi.Empty("\uE8A9", "No windows listed", "Press F5 to choose a desktop window, then preview its position or keep it on top."));
+            return;
+        }
         string query = windowQuery.Text.Trim();
         foreach (var window in windows.Where(w => w.Title.Contains(query, StringComparison.CurrentCultureIgnoreCase)))
         {
             var status = pins.Contains(window.Index) ? "Pinned here" : window.External ? "Already on top" : window.State;
-            var line = Stack(Label(window.Title), Caption($"{status}   ·   {window.Size} px"));
-            line.Spacing = 3;
-            line.Margin = new Thickness(0, 7, 0, 7);
-            var row = new ListViewItem { Tag = window, Content = line, HorizontalContentAlignment = HorizontalAlignment.Stretch };
-            AutomationProperties.SetName(row, $"{window.Title}, {status}");
+            var line = Stack(RustyUi.Cell(window.Title), RustyUi.Cells(
+                (RustyUi.Cell(status, muted: true), 1), (RustyUi.Cell($"{window.Size} px", numeric: true, muted: true), 1.15)));
+            line.Spacing = 2;
+            var row = new ListViewItem { Tag = window, Content = line, Style = StyleFor("ResultItem") };
+            AutomationProperties.SetName(row, $"{window.Title}, {status}, {window.Size} pixels");
             ToolTipService.SetToolTip(row, window.Title);
             windowList.Items.Add(row);
             if (window.Index == prior) windowList.SelectedItem = row;
         }
-        boardStatus.Text = windowList.Items.Count != 0 ? $"{windowList.Items.Count} of {windows.Length} windows"
-            : windows.Length == 0 ? "No eligible windows. Open an app and refresh." : "No matching titles.";
+        int count = windowList.Items.Count;
+        boardStatus.Text = $"{count} of {windows.Length} windows   ·   {displays.Length} {(displays.Length == 1 ? "display" : "displays")}";
+        windowList.Visibility = ShowIf(count > 0);
+        boardEmpty.Visibility = ShowIf(count == 0);
+        if (count > 0) return;
+        if (windows.Length == 0)
+            boardEmpty.Children.Add(RustyUi.Empty("\uE8A9", "No eligible windows", "Open a desktop app with a visible title, then press F5."));
+        else
+        {
+            boardEmpty.Children.Add(RustyUi.Empty("\uE721", "No matching titles", "Try a different title or clear the filter."));
+            boardEmpty.Children.Add(LocalButton("Clear filter", () => { windowQuery.Text = ""; windowQuery.Focus(FocusState.Keyboard); }));
+        }
     }
 
     private async Task LoadBoardAsync(bool scan)
@@ -134,7 +156,7 @@ public sealed partial class MainWindow
         windows = [];
         displays = [];
         target = null;
-        windowList.Items.Clear();
+        FilterWindows();
         boardStatus.Text = scan ? "Listing windows and displays…" : "Clearing the list…";
         UpdateBoard();
         try
@@ -171,6 +193,7 @@ public sealed partial class MainWindow
         finally
         {
             boardBusy = loadingBoard = false;
+            if (boardGeneration == null) FilterWindows();
             UpdateBoard();
         }
     }

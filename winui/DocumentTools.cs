@@ -112,7 +112,7 @@ public sealed partial class MainWindow
         var inputPanel = Card(Stack(input, Bar(ActionButton("Read selection", Read), ActionButton("Save copy", SaveInput), clear)));
         var outputPanel = Card(Stack(output, Bar(ActionButton("Copy", () => CopyAsync(output.Text)),
             ActionButton("Export result", () => ExportTextAsync(template ? "document" : "review", output.Text, template ? "md" : "txt")))));
-        return Scroll(picker, templateFields, search, Columns(inputPanel, outputPanel),
+        return Scroll(picker, templateFields, search, RustyUi.Pair(inputPanel, outputPanel, 705),
             Bar(ActionButton(template ? "Generate" : "Review", () => Review(false), true)), status, programs);
     }
 

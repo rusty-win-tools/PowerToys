@@ -49,11 +49,13 @@ public sealed partial class MainWindow
         new("mosaic", "Live crops", "\uE7B9", "Desktop", "Pin a live area from a selected window.", "picture in picture crop mosaic thumbnail"),
     ];
 
-    private readonly TextBox toolQuery = SearchBox("Search tools or describe a task   ·   Ctrl+K");
-    private readonly ComboBox toolGroup = new() { MinWidth = 118 };
+    private readonly TextBox toolQuery = SearchBox("Find a tool or describe a task   ·   Ctrl+K");
+    private readonly ComboBox toolGroup = new() { MinWidth = 116 };
     private readonly CheckBox pinnedOnly = new() { Content = "Pinned only" };
-    private readonly StackPanel matches = new() { Spacing = 8 };
-    private readonly TextBlock matchCount = Caption("Loading favorites…");
+    private readonly CheckBox workspaceOnly = new() { Content = "Own window" };
+    private readonly ScrollViewer toolboxScroll = new();
+    private readonly StackPanel matches = Stack();
+    private readonly TextBlock matchCount = Note("Loading favorites…");
     private HashSet<string> favorites = [];
     private bool savingFavorites;
     private int firstMatch;
@@ -76,6 +78,11 @@ public sealed partial class MainWindow
 
     private static TextBlock Body(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap };
 
+    private static TextBlock Note(string text) => new()
+    {
+        Text = text, Style = StyleFor("Caption"), TextWrapping = TextWrapping.Wrap, TextTrimming = TextTrimming.None
+    };
+
     private static StackPanel Stack(params FrameworkElement[] children)
     {
         var panel = new StackPanel { Spacing = 10 };
@@ -83,24 +90,32 @@ public sealed partial class MainWindow
         return panel;
     }
 
-    private static StackPanel Bar(params FrameworkElement[] children)
+    private static Panel Bar(params FrameworkElement[] children) => RustyUi.Toolbar(children);
+
+    private static Grid Columns(params FrameworkElement[] children) => RustyUi.Tiles(children, 168, children.Length);
+
+    private static Grid WithActions(FrameworkElement content, FrameworkElement actions)
     {
-        var panel = Stack(children);
-        panel.Orientation = Orientation.Horizontal;
-        panel.Spacing = 8;
-        return panel;
+        var grid = new Grid { ColumnSpacing = 6 };
+        grid.ColumnDefinitions.Add(new());
+        grid.ColumnDefinitions.Add(new() { Width = GridLength.Auto });
+        grid.Children.Add(content);
+        Grid.SetColumn(actions, 1);
+        grid.Children.Add(actions);
+        return grid;
     }
 
-    private static Grid Columns(params FrameworkElement[] children)
+    private static ScrollViewer ListWorkspace(FrameworkElement listing, ListView list, FrameworkElement details,
+        double breakpoint, double leftWeight)
     {
-        var grid = new Grid { ColumnSpacing = 12 };
-        foreach (var child in children)
+        listing.VerticalAlignment = details.VerticalAlignment = VerticalAlignment.Top;
+        var layout = RustyUi.Pair(listing, details, breakpoint, leftWeight);
+        var surface = new ScrollViewer { Content = layout };
+        surface.SizeChanged += (_, e) =>
         {
-            Grid.SetColumn(child, grid.ColumnDefinitions.Count);
-            grid.ColumnDefinitions.Add(new());
-            grid.Children.Add(child);
-        }
-        return grid;
+            list.MaxHeight = e.NewSize.Width < breakpoint ? 210 : Math.Max(250, e.NewSize.Height - 168);
+        };
+        return surface;
     }
 
     private static Grid Below(FrameworkElement header, FrameworkElement content)
@@ -142,9 +157,11 @@ public sealed partial class MainWindow
         toolGroup.ItemsSource = new[] { "All tools", "Desktop", "Files", "Images", "Typing", "System", "Workflow" };
         toolGroup.SelectedIndex = 0;
         AutomationProperties.SetName(toolGroup, "Tool category");
-        toolQuery.TextChanged += (_, _) => ShowMatches();
-        toolGroup.SelectionChanged += (_, _) => ShowMatches();
-        pinnedOnly.Click += (_, _) => ShowMatches();
+        ToolTipService.SetToolTip(workspaceOnly, "Show tools that can open in a separate workspace window");
+        toolQuery.TextChanged += (_, _) => ShowMatches(true);
+        toolGroup.SelectionChanged += (_, _) => ShowMatches(true);
+        pinnedOnly.Click += (_, _) => ShowMatches(true);
+        workspaceOnly.Click += (_, _) => ShowMatches(true);
         toolQuery.KeyDown += (_, e) =>
         {
             if (e.Key == VirtualKey.Enter && firstMatch > 0)
@@ -153,8 +170,10 @@ public sealed partial class MainWindow
                 GoTo(firstMatch);
             }
         };
-        var filters = Row(new FontIcon { Glyph = "\uE721" }, toolQuery, Bar(toolGroup, pinnedOnly));
-        var home = Below(Stack(filters, matchCount), Scroll(FileTray(), LauncherPreferences(), matches));
+        var filters = RustyUi.Pair(toolQuery, Bar(toolGroup, pinnedOnly, workspaceOnly), 735, 1.08);
+        var support = RustyUi.Pair(FileTray(), LauncherPreferences(), 720);
+        toolboxScroll.Content = Stack(support, matches);
+        var home = Below(Stack(filters, matchCount), toolboxScroll);
         AddPage("Toolbox", "\uE80A", home, LoadFavoritesAsync,
             Bar(ActionButton("Choose files", () => PickInputsAsync(null, false)), ActionButton("Choose folder", () => PickInputsAsync(null, true))));
         BuildBoard();
@@ -267,50 +286,84 @@ public sealed partial class MainWindow
         finally { savingFavorites = false; }
     }
 
-    private void ShowMatches()
+    private Button ToolLink(Tool tool)
+    {
+        int page = ToolPage(tool.Key);
+        var title = Heading(tool.Name);
+        title.TextWrapping = TextWrapping.Wrap;
+        var context = Note(page < 9 ? $"{tool.Group}   ·   Ctrl+{page + 1}" : tool.Group);
+        var name = Stack(title, context);
+        name.Spacing = 1;
+        var icon = new FontIcon { Glyph = tool.Glyph, FontSize = 20, Foreground = Accent };
+        var arrow = new FontIcon { Glyph = "\uE76C", FontSize = 12 };
+        var content = Stack(Row(icon, name, arrow), Note(tool.Summary));
+        content.Spacing = 6;
+        var open = new Button
+        {
+            Content = content, Style = StyleFor("SubtleButtonStyle"), Padding = new Thickness(9, 6, 9, 6),
+            HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+            VerticalAlignment = VerticalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Top
+        };
+        open.Click += (_, _) => GoTo(page);
+        AutomationProperties.SetName(open, $"Open {tool.Name}");
+        AutomationProperties.SetHelpText(open, $"{context.Text}. {tool.Summary}");
+        return open;
+    }
+
+    private FrameworkElement ToolTile(Tool tool)
+    {
+        bool pinned = favorites.Contains(tool.Key);
+        var pin = IconButton(pinned ? "\uE77A" : "\uE718", $"{(pinned ? "Unpin" : "Pin")} {tool.Name}");
+        if (pinned) pin.Background = Tint;
+        pin.Click += async (_, _) => await GuardAsync(() => ToggleFavoriteAsync(tool));
+        var actions = Stack(pin);
+        actions.Spacing = 3;
+        if (IsWorkspace(tool.Key))
+        {
+            var detached = IconButton("\uE8A7", $"Open {tool.Name} in a separate window");
+            detached.Click += async (_, _) => await GuardAsync(() => OpenWorkspaceAsync(tool.Key));
+            actions.Children.Add(detached);
+        }
+        var tile = Card(WithActions(ToolLink(tool), actions));
+        tile.Padding = new Thickness(6);
+        return tile;
+    }
+
+    private void ResetToolFilters()
+    {
+        pinnedOnly.IsChecked = workspaceOnly.IsChecked = false;
+        toolGroup.SelectedIndex = 0;
+        toolQuery.Text = "";
+        ShowMatches(true);
+        toolQuery.Focus(FocusState.Keyboard);
+    }
+
+    private void ShowMatches(bool resetScroll = false)
     {
         matches.Children.Clear();
         var terms = toolQuery.Text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var search = Tools.Where(tool => (toolGroup.SelectedIndex == 0 || tool.Group == toolGroup.SelectedItem?.ToString())
             && (pinnedOnly.IsChecked != true || favorites.Contains(tool.Key))
+            && (workspaceOnly.IsChecked != true || IsWorkspace(tool.Key))
             && terms.All(term => $"{tool.Name} {tool.Group} {tool.Summary} {tool.Keywords}".Contains(term, StringComparison.CurrentCultureIgnoreCase)))
             .OrderByDescending(tool => favorites.Contains(tool.Key)).ToArray();
-        matchCount.Text = $"{search.Length} of {Tools.Length} preview tools   ·   Press Enter in search to open the first match";
-        firstMatch = 0;
-        foreach (var tool in search)
-        {
-            int page = Array.IndexOf(Tools, tool) + 1;
-            if (firstMatch == 0) firstMatch = page;
-            bool pinned = favorites.Contains(tool.Key);
-            var pin = IconButton(pinned ? "\uE77A" : "\uE718", $"{(pinned ? "Unpin" : "Pin")} {tool.Name}");
-            pin.Click += async (_, _) => await GuardAsync(() => ToggleFavoriteAsync(tool));
-            var open = LocalButton("Open", () => GoTo(page));
-            AutomationProperties.SetName(open, $"Open {tool.Name}");
-            var title = Stack(Label(tool.Name), Caption(tool.Summary));
-            title.Spacing = 2;
-            var keys = Caption(page < 9 ? $"Ctrl+{page + 1}" : tool.Group);
-            keys.VerticalAlignment = VerticalAlignment.Center;
-            var icon = new Border
-            {
-                Background = Tint, CornerRadius = new CornerRadius(8), Width = 42, Height = 42,
-                Child = new FontIcon { Glyph = tool.Glyph, FontSize = 21, Foreground = Accent }
-            };
-            var actions = Bar(keys, pin);
-            if (IsWorkspace(tool.Key))
-            {
-                var detached = IconButton("\uE8A7", $"Open {tool.Name} in a separate window");
-                detached.Click += async (_, _) => await GuardAsync(() => OpenWorkspaceAsync(tool.Key));
-                actions.Children.Add(detached);
-            }
-            actions.Children.Add(open);
-            matches.Children.Add(Card(Row(icon, title, actions)));
-        }
+        firstMatch = search.Length == 0 ? 0 : ToolPage(search[0].Key);
+        matchCount.Text = $"{search.Length} of {Tools.Length} tools   ·   {favorites.Count} pinned" +
+            (search.Length > 0 ? $"   ·   Enter in search opens {search[0].Name}" : "");
         if (search.Length == 0)
         {
-            matches.Children.Add(Card(Stack(Heading("No tools match"), Body("Try another task or show all preview tools."),
-                LocalButton("Reset filters", () => { pinnedOnly.IsChecked = false; toolGroup.SelectedIndex = 0; toolQuery.Text = ""; ShowMatches(); }))));
+            matches.Children.Add(pinnedOnly.IsChecked == true && favorites.Count == 0
+                ? RustyUi.Empty("\uE718", "No pinned tools yet", "Pin a tool to keep it at the start of your toolbox.")
+                : RustyUi.Empty("\uE721", "No matching tools", "Try another task or include more categories and window types."));
+            matches.Children.Add(LocalButton("Reset filters", ResetToolFilters));
         }
-        matches.Children.Add(Body("Drop local files or folders here to choose a tool. Selection does not start an operation. Window lists, screen capture and desktop actions require an explicit request."));
+        else matches.Children.Add(RustyUi.Tiles(search.Select(ToolTile), 286, 3));
+        matches.Children.Add(Note("Drop local files or folders to choose a tool. Selecting inputs never starts an operation. Window lists, screen capture and desktop actions require an explicit request."));
+        if (resetScroll)
+        {
+            bool filtering = terms.Length > 0 || toolGroup.SelectedIndex > 0 || pinnedOnly.IsChecked == true || workspaceOnly.IsChecked == true;
+            toolboxScroll.ChangeView(null, filtering ? matches.ActualOffset.Y : 0, null, true);
+        }
     }
 
     private async Task<bool> CheckCloseAsync()

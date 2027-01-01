@@ -23,7 +23,7 @@ public sealed partial class MainWindow
     private readonly TextBox ink = ColorField("Ink", "#143963"), paper = ColorField("Paper", "#FFFFFF");
     private Color inkColor = Microsoft.UI.Colors.Black, paperColor = Microsoft.UI.Colors.White;
     private readonly NumberBox ax = Coordinate("A · x"), ay = Coordinate("A · y"), bx = Coordinate("B · x"), by = Coordinate("B · y");
-    private readonly Canvas diagram = new() { Height = 185 };
+    private readonly Canvas diagram = new() { Height = 185, Visibility = Visibility.Collapsed };
     private readonly TextBlock readout = Heading("Set points A and B");
     private readonly Button copyMeasure = new() { Content = "Copy measurement", IsEnabled = false };
     private string measurement = "";
@@ -159,8 +159,8 @@ public sealed partial class MainWindow
             };
         }
         var edit = Card(Stack(
-            Columns(ColorInput(ink), ColorInput(paper)),
-            Caption("Enter #RGB, #RRGGBB, rgb(…) or hsl(…) and select Apply."),
+            RustyUi.Pair(ColorInput(ink), ColorInput(paper), 560),
+            Note("Enter #RGB, #RRGGBB, rgb(…) or hsl(…) and select Apply."),
             Bar(ActionButton("Apply", CompareAsync, true), ActionButton("Swap", async () =>
             {
                 (ink.Text, paper.Text) = (paper.Text, ink.Text);
@@ -211,9 +211,9 @@ public sealed partial class MainWindow
             string value = color.GetProperty(key).ToString();
             var button = IconButton("\uE8C8", $"Copy {name} {key.ToUpperInvariant()}");
             button.Click += async (_, _) => await GuardAsync(() => CopyAsync(value));
-            var label = Body(value);
-            label.VerticalAlignment = VerticalAlignment.Center;
-            formats.Children.Add(Row(new FontIcon { Glyph = "\uE790", FontSize = 15, Foreground = Accent }, label, button));
+            var format = RustyUi.Cell(key.ToUpperInvariant(), muted: true);
+            format.Width = 36;
+            formats.Children.Add(Row(format, Body(value), button));
         }
         return Card(formats);
     }
@@ -227,7 +227,12 @@ public sealed partial class MainWindow
         var bg = data.GetProperty("paper");
         inkColor = ColorFrom(fg);
         paperColor = ColorFrom(bg);
-        string Verdict(string key) => data.GetProperty(key).GetBoolean() ? "pass" : "fail";
+        Grid Verdict(string label, string key)
+        {
+            var verdict = RustyUi.Cell(data.GetProperty(key).GetBoolean() ? "Pass" : "Fail");
+            verdict.TextAlignment = TextAlignment.Right;
+            return RustyUi.Cells((Body(label), 2.5), (verdict, 1));
+        }
         var example = new TextBlock
         {
             Text = "Aa    The quick brown fox", FontSize = 26, TextWrapping = TextWrapping.Wrap,
@@ -239,9 +244,13 @@ public sealed partial class MainWindow
             Padding = new Thickness(24), CornerRadius = new CornerRadius(8)
         };
         mixerOutput.Children.Clear();
-        mixerOutput.Children.Add(Card(Stack(swatch, Heading($"Contrast   {data.GetProperty("ratio")}"),
-            Body($"WCAG AA text: {Verdict("normal")}   ·   AA large: {Verdict("large")}   ·   AAA text: {Verdict("enhanced")}"))));
-        mixerOutput.Children.Add(Columns(Formats("Ink", fg), Formats("Paper", bg)));
+        var checks = Stack(Heading($"Contrast   {data.GetProperty("ratio")}"),
+            Verdict("WCAG AA · normal text", "normal"), Verdict("WCAG AA · large text", "large"),
+            Verdict("WCAG AAA · normal text", "enhanced"));
+        checks.Spacing = 5;
+        example.VerticalAlignment = VerticalAlignment.Center;
+        mixerOutput.Children.Add(Card(RustyUi.Pair(swatch, checks, 570, 1.1)));
+        mixerOutput.Children.Add(RustyUi.Pair(Formats("Ink", fg), Formats("Paper", bg), 610));
     }
 
     private void BuildRuler()
@@ -256,8 +265,8 @@ public sealed partial class MainWindow
             cancelPoint);
         readout.TextWrapping = TextWrapping.Wrap;
         diagram.SizeChanged += (_, _) => DrawRuler();
-        var ruler = Stack(rulerStatus, Columns(Card(Columns(ax, ay)), Card(Columns(bx, by))),
-            Card(Stack(readout, diagram, Body("Angle runs clockwise from right. Distance is a coordinate difference, not an inclusive pixel count."))), controls);
+        var ruler = Stack(rulerStatus, RustyUi.Pair(Card(Columns(ax, ay)), Card(Columns(bx, by)), 760),
+            Card(Stack(readout, diagram, Note("Angle runs clockwise from right. Distance is a coordinate difference, not an inclusive pixel count."))), controls);
         AddTool(3, new ScrollViewer { Content = ruler }, commands);
     }
 
@@ -286,6 +295,7 @@ public sealed partial class MainWindow
         var b = PointAt(bx, by);
         copyMeasure.IsEnabled = false;
         measurement = "";
+        diagram.Visibility = ShowIf(a != null && b != null);
         DrawRuler();
         if (a == null || b == null)
         {

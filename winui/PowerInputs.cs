@@ -16,7 +16,12 @@ public sealed partial class MainWindow
     private readonly Dictionary<string, Action<InputBatch>> inputViews = [];
     private readonly List<string> stagedFiles = [];
     private readonly ListView trayFiles = new() { MaxHeight = 184, SelectionMode = ListViewSelectionMode.Multiple };
-    private readonly Expander trayPanel = new() { HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch };
+    private readonly StackPanel traySelection = Stack();
+    private readonly Expander trayPanel = new()
+    {
+        HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+        VerticalAlignment = VerticalAlignment.Top
+    };
     private bool choosingInputs;
 
     private static ScrollViewer Scroll(params FrameworkElement[] children) =>
@@ -66,7 +71,8 @@ public sealed partial class MainWindow
         {
             var prompt = new ContentDialog
             {
-                Title = title, XamlRoot = Root.XamlRoot, PrimaryButtonText = accept, CloseButtonText = "Cancel",
+                Title = title, XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme,
+                PrimaryButtonText = accept, CloseButtonText = "Cancel",
                 Content = content, DefaultButton = ContentDialogButton.Close
             };
             return await prompt.ShowAsync() == ContentDialogResult.Primary;
@@ -115,9 +121,24 @@ public sealed partial class MainWindow
         if (files.Count != 0) await ReviewToolInputsAsync(files.Select(file => file.Path).ToArray(), key);
     }
 
+    private static ListViewItem InputRow(string path, string? detail = null)
+    {
+        string name = Path.GetFileName(Path.TrimEndingDirectorySeparator(path));
+        var title = RustyUi.Cell(name.Length == 0 ? path : name);
+        FrameworkElement header = detail == null ? title : RustyUi.Cells(
+            (title, 1.4), (RustyUi.Cell(detail, numeric: true, muted: true), 1));
+        var line = Stack(header, Note(path));
+        line.Spacing = 2;
+        var row = new ListViewItem { Tag = path, Content = line, Style = StyleFor("ResultItem") };
+        AutomationProperties.SetName(row, detail == null ? path : $"{path}, {detail}");
+        return row;
+    }
+
     private void RefreshTray()
     {
-        trayFiles.ItemsSource = stagedFiles.ToArray();
+        trayFiles.Items.Clear();
+        foreach (var path in stagedFiles) trayFiles.Items.Add(InputRow(path));
+        traySelection.Visibility = ShowIf(stagedFiles.Count > 0);
         trayPanel.Header = $"File tray   ·   {stagedFiles.Count}/128";
     }
 
@@ -128,18 +149,23 @@ public sealed partial class MainWindow
         var remove = LocalButton("Remove selected", () =>
         {
             if (choosingInputs) return;
-            foreach (var path in trayFiles.SelectedItems.Cast<string>().ToArray()) stagedFiles.Remove(path);
+            foreach (var item in trayFiles.SelectedItems.Cast<ListViewItem>()) stagedFiles.Remove((string)item.Tag);
             RefreshTray();
         });
+        remove.IsEnabled = false;
+        trayFiles.SelectionChanged += (_, _) => remove.IsEnabled = trayFiles.SelectedItems.Count != 0;
         var clear = LocalButton("Clear tray", () =>
         {
             if (choosingInputs) return;
             stagedFiles.Clear();
             RefreshTray();
         });
-        var review = ActionButton("Send to a tool…", () => ReviewToolInputsAsync(stagedFiles.ToArray(), fromTray: true), true);
-        trayPanel.Content = Stack(Body("Keep a reusable selection in this window only. Removing tray items never changes files or existing tool selections."),
-            Bar(add, remove, clear), trayFiles, review);
+        var review = ActionButton("Send all to a tool…", () => ReviewToolInputsAsync(stagedFiles.ToArray(), fromTray: true), true);
+        traySelection.Children.Add(trayFiles);
+        traySelection.Children.Add(Bar(remove, clear));
+        traySelection.Children.Add(review);
+        trayPanel.Content = Stack(Note("Drop files or add them here to reuse them in this window. Removing paths leaves files and existing tool selections untouched."),
+            add, traySelection);
         RefreshTray();
         return trayPanel;
     }
@@ -172,7 +198,7 @@ public sealed partial class MainWindow
             foreach (var file in entries)
             {
                 string detail = folders ? "Folder" : $"{file.GetProperty("bytes").GetUInt64():N0} bytes";
-                lines.Items.Add(Stack(Body(file.GetProperty("path").ToString()), Caption(detail)));
+                lines.Items.Add(InputRow(file.GetProperty("path").ToString(), detail));
             }
             var message = Body("");
             var detach = new CheckBox { Content = "Use a new workspace window" };
@@ -186,8 +212,10 @@ public sealed partial class MainWindow
             }
             choose.SelectionChanged += (_, _) => Update();
             Update();
+            var review = Scroll(choose, lines, detach, message);
+            review.MaxHeight = Math.Max(180, Root.ActualHeight * .55);
             if (!await ReviewDialogAsync($"Review {paths.Length} {(folders ? "folder" : "file")}{(paths.Length == 1 ? "" : "s")}",
-                Stack(choose, lines, detach, message), "Use selection")) return;
+                review, "Use selection")) return;
             if (choose.SelectedIndex == choices.Length)
             {
                 string[] merged = stagedFiles.Concat(paths).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
@@ -197,6 +225,7 @@ public sealed partial class MainWindow
                 RefreshTray();
                 trayPanel.IsExpanded = true;
                 GoTo(0);
+                toolboxScroll.ChangeView(null, 0, null, true);
                 return;
             }
             string tool = choices[choose.SelectedIndex].Key;
@@ -221,27 +250,48 @@ public sealed partial class MainWindow
     private Border InputPicker(string key, string hint, Action? changed = null)
     {
         var summary = Body(hint);
+        var paths = new ListView { MaxHeight = 186, SelectionMode = ListViewSelectionMode.None };
+        AutomationProperties.SetName(paths, "Selected paths");
+        var details = new Expander
+        {
+            Content = paths, Visibility = Visibility.Collapsed, HorizontalAlignment = HorizontalAlignment.Stretch,
+            HorizontalContentAlignment = HorizontalAlignment.Stretch
+        };
+        details.Expanding += (_, _) =>
+        {
+            if (paths.Items.Count == 0 && toolInputs.TryGetValue(key, out var selection))
+                foreach (var path in selection.Paths) paths.Items.Add(InputRow(path));
+        };
         var buttons = Bar();
         if (key != "finder") buttons.Children.Add(ActionButton("Choose files", () => PickInputsAsync(key, false)));
         if (key is "finder" or "locks" or "peek") buttons.Children.Add(ActionButton("Choose folder", () => PickInputsAsync(key, true)));
-        var clear = LocalButton("Clear selection", () =>
+        var clear = new Button { Content = "Clear selection", IsEnabled = false };
+        clear.Click += (_, _) =>
         {
             if (activeOperations > 0) return;
             toolInputs.Remove(key);
+            clear.IsEnabled = details.IsExpanded = false;
+            details.Visibility = Visibility.Collapsed;
+            paths.Items.Clear();
             summary.Text = hint;
             ToolTipService.SetToolTip(summary, null);
             changed?.Invoke();
-        });
+        };
         buttons.Children.Add(clear);
         void Show(InputBatch batch)
         {
+            clear.IsEnabled = true;
+            paths.Items.Clear();
+            details.IsExpanded = false;
+            details.Visibility = ShowIf(batch.Paths.Length > 1);
+            details.Header = $"Review all {batch.Paths.Length} paths";
             summary.Text = batch.Paths.Length == 1 ? batch.Paths[0] :
                 $"{batch.Paths.Length} {(batch.Folders ? "folders" : "files")}   ·   {Path.GetFileName(batch.Paths[0])} and {batch.Paths.Length - 1} more";
             ToolTipService.SetToolTip(summary, string.Join("\n", batch.Paths.Take(12)));
         }
         inputViews[key] = batch => { Show(batch); changed?.Invoke(); };
         if (toolInputs.TryGetValue(key, out var previous)) Show(previous);
-        return Card(Stack(summary, buttons));
+        return Card(Stack(summary, buttons, details));
     }
 
     private async Task<bool> ExportAsync(string suggested, string extension, Func<string, string, Task<JsonElement>> write)
